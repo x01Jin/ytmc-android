@@ -1,4 +1,4 @@
-import { Pencil, Scissors, Settings2, Tag } from 'lucide-react';
+import { ArrowLeft, Pencil, Scissors, Settings2, Tag } from 'lucide-react';
 import React, { createContext, use, useCallback, useId, useRef, useState } from 'react';
 import type { LibraryRecord } from '../../types';
 import { AdvancedPane } from './AdvancedPane';
@@ -32,6 +32,7 @@ interface LibraryEditPanelProps {
   record: LibraryRecord;
   initialTab?: EditTabId;
   onEdited: () => void;
+  onClose?: () => void;
 }
 
 function EditTabs({
@@ -93,7 +94,7 @@ function EditTabs({
             tabIndex={selected ? 0 : -1}
             onClick={() => onTabChange(t.id)}
             onKeyDown={e => handleKeyDown(e, i)}
-            className={`px-btn flex items-center gap-1.5 !border-0 !py-1.5 text-xs ${
+            className={`px-btn flex min-h-11 flex-1 items-center justify-center gap-1.5 !border-0 !py-1.5 text-xs sm:min-h-0 sm:flex-none ${
               selected ? '!bg-px-acc !text-[#0b0b12]' : ''
             }`}
           >
@@ -106,15 +107,31 @@ function EditTabs({
   );
 }
 
-export function LibraryEditPanel({ record, initialTab = 'trim', onEdited }: LibraryEditPanelProps) {
+export function LibraryEditPanel({
+  record,
+  initialTab = 'trim',
+  onEdited,
+  onClose,
+}: LibraryEditPanelProps) {
   const [tab, setTab] = useState<EditTabId>(initialTab);
   const baseId = useId().replace(/[^a-zA-Z0-9]/g, '');
 
   return (
     <EditPanelContext value={{ record, tab, baseId, onEdited }}>
       <div className="min-w-0 border-t-2 border-px-line bg-px-bg p-2">
-        <div className="mb-1 flex items-center gap-1.5 text-[11px] text-px-dim">
-          <Pencil className="h-3 w-3" aria-hidden="true" />
+        <div className="mb-2 flex items-center gap-2 text-[11px] text-px-dim sm:mb-1 sm:gap-1.5">
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Back to library"
+              className="px-btn flex min-h-11 shrink-0 items-center gap-1.5 !px-3 text-xs sm:hidden"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Library</span>
+            </button>
+          )}
+          <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span className="truncate">
             Editing <span className="font-semibold text-px-text">{record.fileName}</span>
           </span>

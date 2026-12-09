@@ -106,9 +106,11 @@ public class MainActivity extends Activity {
         ConversionService conversionService = new ConversionService(
                 getApplicationContext(), jobManager, settingsService, historyStore,
                 libraryStore, cookieService, metadataService);
+        LibraryService libraryService = new LibraryService(
+                getApplicationContext(), settingsService, libraryStore, jobManager);
         ApiRouter apiRouter = new ApiRouter(this, settingsService, historyStore, cookieService,
                 metadataService, youTubeService, new TagFetcherService(),
-                jobManager, conversionService, libraryStore);
+                jobManager, conversionService, libraryStore, libraryService);
         server = new LocalServer(this, this::buildHealthJson, apiRouter, () -> loopbackToken);
         try {
             int port = server.start();

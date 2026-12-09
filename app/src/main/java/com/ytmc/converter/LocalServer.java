@@ -35,7 +35,7 @@ public class LocalServer {
     }
 
     private static final String TAG = "LocalServer";
-    private static final int MAX_BODY_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_BODY_BYTES = 64 * 1024 * 1024;
     private static final int MAX_HEADER_BYTES = 64 * 1024;
 
     private final Context context;
@@ -112,6 +112,17 @@ public class LocalServer {
                             lines[i].substring(colon + 1).trim());
                 }
             }
+            OutputStream out = socket.getOutputStream();
+            int declaredLength = 0;
+            try {
+                declaredLength = Integer.parseInt(
+                        headers.getOrDefault("content-length", "0").trim());
+            } catch (Exception ignored) {
+            }
+            if (declaredLength > MAX_BODY_BYTES) {
+                writeJson(out, 413, "{\"success\":false,\"error\":\"Payload too large\"}");
+                return;
+            }
             byte[] body = readBody(in, headers);
             String path = rawPath;
             String rawQuery = "";
@@ -120,7 +131,6 @@ public class LocalServer {
                 rawQuery = path.substring(q + 1);
                 path = path.substring(0, q);
             }
-            OutputStream out = socket.getOutputStream();
             if (path.startsWith("/api/health") && method.equals("GET")) {
                 writeJson(out, 200, healthSupplier.getHealthJson());
                 return;
@@ -273,7 +283,11 @@ public class LocalServer {
             }
         }
         head.append("Content-Length: ").append(response.bodyBytes.length).append("\r\n");
-        head.append("Cache-Control: no-store\r\n");
+        boolean hasCacheControl = response.headers != null && response.headers.keySet().stream()
+                .anyMatch(key -> key.equalsIgnoreCase("Cache-Control"));
+        if (!hasCacheControl) {
+            head.append("Cache-Control: no-store\r\n");
+        }
         head.append("Connection: close\r\n");
         head.append("\r\n");
         out.write(head.toString().getBytes(StandardCharsets.UTF_8));

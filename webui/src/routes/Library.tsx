@@ -144,6 +144,9 @@ export function LibraryRoute() {
   const artPreviewRecord = artPreviewId
     ? (records.find(r => r.jobId === artPreviewId) ?? null)
     : null;
+  const editingRecord = editingId
+    ? (records.find(r => r.jobId === editingId) ?? null)
+    : null;
 
   return (
     <div
@@ -184,7 +187,7 @@ export function LibraryRoute() {
           />
         </div>
 
-        <div className="flex flex-wrap items-end justify-end gap-2 sm:justify-start">
+        <div className="flex flex-wrap items-end justify-between gap-2 sm:justify-start">
           <div className="flex min-w-0 flex-col">
             <label htmlFor="library-sort" className="mb-1 block text-xs text-px-dim">
               Sort
@@ -250,7 +253,7 @@ export function LibraryRoute() {
         </section>
       ) : (
         <section
-          className="px-panel min-h-0 flex-1 divide-y divide-px-line overflow-y-auto overscroll-contain"
+          className={`px-panel min-h-0 flex-1 divide-y divide-px-line overflow-y-auto overscroll-contain ${editingId ? 'max-sm:hidden' : ''}`}
           aria-label="Library files"
         >
           {records.map(record => {
@@ -258,27 +261,89 @@ export function LibraryRoute() {
             const isPlaying = playingId === record.jobId;
             return (
               <div key={record.jobId} className="px-row min-w-0">
-                <div className="flex min-w-0 items-center gap-2 p-2">
-                  <button
-                    type="button"
-                    onClick={() => setArtPreviewId(record.jobId)}
-                    aria-label={`View cover art for ${record.title}`}
-                    title="View cover art"
-                    className="shrink-0 cursor-zoom-in border-2 border-px-line transition-colors hover:border-px-acc"
-                  >
-                    <TrackArtwork
-                      src={record.thumbnail}
-                      className="px-pixelated block h-10 w-10 bg-px-bg object-cover"
-                    />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{record.title}</p>
-                    <p className="px-tabular truncate text-xs text-px-dim">
-                      {record.author} • {record.format.toUpperCase()} •{' '}
-                      {formatFileSize(record.fileSizeBytes)}
-                    </p>
+                <div className="flex min-w-0 flex-col gap-2 p-3 sm:flex-row sm:items-center sm:gap-2 sm:p-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setArtPreviewId(record.jobId)}
+                      aria-label={`View cover art for ${record.title}`}
+                      title="View cover art"
+                      className="shrink-0 cursor-zoom-in border-2 border-px-line transition-colors hover:border-px-acc"
+                    >
+                      <TrackArtwork
+                        src={record.thumbnail}
+                        className="px-pixelated block h-14 w-14 bg-px-bg object-cover sm:h-10 sm:w-10"
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 break-words text-sm font-semibold leading-snug sm:truncate">
+                        {record.title}
+                      </p>
+                      <p className="px-tabular mt-0.5 line-clamp-1 text-xs text-px-dim">
+                        {record.author} • {record.format.toUpperCase()} •{' '}
+                        {formatFileSize(record.fileSizeBytes)}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                  <div className="grid w-full grid-cols-4 gap-2 sm:hidden">
+                    <button
+                      type="button"
+                      className={`px-btn flex min-h-11 items-center justify-center gap-1.5 !px-2 text-xs ${isPlaying ? '!border-px-acc !bg-px-acc !text-[#0b0b12]' : ''}`}
+                      onClick={() => {
+                        if (isPlaying) {
+                          setPlayingId(null);
+                        } else {
+                          setPlayingId(record.jobId);
+                          setPlayNonce(n => n + 1);
+                        }
+                      }}
+                      aria-label={isPlaying ? `Stop ${record.title}` : `Play ${record.title}`}
+                      aria-pressed={isPlaying}
+                    >
+                      {isPlaying ? (
+                        <Square className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{isPlaying ? 'Stop' : 'Play'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="px-btn flex min-h-11 items-center justify-center gap-1.5 !px-2 text-xs"
+                      onClick={() => void handleReveal(record.jobId)}
+                      aria-label={`Open ${record.fileName}`}
+                      title="Open file"
+                    >
+                      <FolderSearch className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Open</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`px-btn flex min-h-11 items-center justify-center gap-1.5 !px-2 text-xs ${isEditing ? '!border-px-acc !bg-px-acc !text-[#0b0b12]' : ''}`}
+                      onClick={() =>
+                        setEditingId(cur => (cur === record.jobId ? null : record.jobId))
+                      }
+                      aria-expanded={isEditing}
+                      aria-controls={`library-edit-${record.jobId}`}
+                      aria-label={
+                        isEditing ? `Close editor for ${record.title}` : `Edit ${record.title}`
+                      }
+                    >
+                      <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="px-btn flex min-h-11 items-center justify-center gap-1.5 !border-px-err !px-2 text-xs"
+                      onClick={() => setConfirmDeleteId(record.jobId)}
+                      aria-label={`Delete ${record.fileName}`}
+                      title="Delete"
+                    >
+                      <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                  <div className="hidden shrink-0 flex-wrap items-center justify-end gap-1 sm:flex">
                     <button
                       type="button"
                       className={`px-btn !px-2 !py-1 text-xs ${isPlaying ? '!border-px-acc !bg-px-acc !text-[#0b0b12]' : ''}`}
@@ -335,21 +400,26 @@ export function LibraryRoute() {
                     </button>
                   </div>
                 </div>
-                {isEditing && (
-                  <div id={`library-edit-${record.jobId}`}>
-                    <Suspense fallback={null}>
-                      <LibraryEditPanel
-                        key={`${record.jobId}:${record.fileName}:${record.fileSizeBytes}`}
-                        record={record}
-                        onEdited={() => handleEdited(record.jobId)}
-                      />
-                    </Suspense>
-                  </div>
-                )}
               </div>
             );
           })}
         </section>
+      )}
+
+      {editingRecord && (
+        <div
+          id={`library-edit-${editingRecord.jobId}`}
+          className="shrink-0 max-sm:fixed max-sm:inset-0 max-sm:z-50 max-sm:overflow-y-auto max-sm:bg-px-bg max-sm:p-2 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[45%] sm:overflow-y-auto"
+        >
+          <Suspense fallback={null}>
+            <LibraryEditPanel
+              key={`${editingRecord.jobId}:${editingRecord.fileName}:${editingRecord.fileSizeBytes}`}
+              record={editingRecord}
+              onEdited={() => handleEdited(editingRecord.jobId)}
+              onClose={() => setEditingId(null)}
+            />
+          </Suspense>
+        </div>
       )}
 
       {playingRecord && (
@@ -375,7 +445,7 @@ export function LibraryRoute() {
           role="alertdialog"
           aria-modal="true"
           aria-label="Confirm delete"
-          className="px-panel border-px-err fixed inset-x-4 bottom-4 z-50 p-4 sm:left-auto sm:right-4 sm:w-96"
+          className="px-panel border-px-err fixed inset-x-4 bottom-24 z-50 p-4 sm:bottom-4 sm:left-auto sm:right-4 sm:w-96"
         >
           <p className="text-sm font-semibold">Delete this file?</p>
           <p className="mt-1 text-sm text-px-dim">

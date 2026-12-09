@@ -49,12 +49,14 @@ public class ApiRouter {
     private final JobManager jobManager;
     private final ConversionService conversionService;
     private final LibraryStore libraryStore;
+    private final LibraryService libraryService;
 
     public ApiRouter(android.content.Context appContext, SettingsService settingsService,
                      HistoryStore historyStore, CookieService cookieService,
                      MetadataService metadataService, YouTubeService youTubeService,
                      TagFetcherService tagFetcherService, JobManager jobManager,
-                     ConversionService conversionService, LibraryStore libraryStore) {
+                     ConversionService conversionService, LibraryStore libraryStore,
+                     LibraryService libraryService) {
         this.appContext = appContext;
         this.settingsService = settingsService;
         this.historyStore = historyStore;
@@ -65,6 +67,7 @@ public class ApiRouter {
         this.jobManager = jobManager;
         this.conversionService = conversionService;
         this.libraryStore = libraryStore;
+        this.libraryService = libraryService;
     }
 
     public ApiResponse dispatch(String method, String path, Map<String, String> query,
@@ -205,19 +208,14 @@ public class ApiRouter {
                 }
             }
             if (method.equals("GET") && path.equals("/api/library")) {
-                JSONArray records = libraryStore.list();
-                long total = 0;
-                for (int i = 0; i < records.length(); i++) {
-                    JSONObject r = records.optJSONObject(i);
-                    if (r != null) {
-                        total += r.optLong("fileSizeBytes", 0);
-                    }
+                try {
+                    return okData(libraryService.listLibrary());
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Failed to load library");
                 }
-                JSONObject data = new JSONObject();
-                data.put("downloadsDir", settingsService.getDownloadsDir());
-                data.put("records", records);
-                data.put("totalSizeBytes", total);
-                return okData(data);
             }
             if (method.equals("GET") && path.equals("/api/jobs")) {
                 JSONArray jobs = new JSONArray();
@@ -329,6 +327,150 @@ public class ApiRouter {
                     downloadHeaders.put("Content-Disposition",
                             "attachment; filename=\"" + sanitizeHeaderValue(fileName) + "\"");
                     return new ApiResponse(200, bytes, mimeForFile(fileName), downloadHeaders);
+                }
+            }
+            if (method.equals("POST") && path.equals("/api/library/import")) {
+                String headerName = headers.getOrDefault("x-file-name", "");
+                String decodedName = headerName.isEmpty() ? "" : decode(headerName);
+                try {
+                    libraryService.importFile(decodedName, bodyBytes);
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    return new ApiResponse(200, out.toString());
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(400, e.getMessage() != null ? e.getMessage()
+                            : "Could not copy audio into the library.");
+                }
+            }
+            if (method.equals("GET") && path.startsWith("/api/library/")
+                    && path.endsWith("/artwork")) {
+                String id = decode(path.substring("/api/library/".length(),
+                        path.length() - "/artwork".length()));
+                try {
+                    byte[] artwork = libraryService.artworkBytes(id);
+                    if (artwork == null) {
+                        return new ApiResponse(404, new byte[0], "text/plain",
+                                new java.util.LinkedHashMap<>());
+                    }
+                    java.util.Map<String, String> artworkHeaders =
+                            new java.util.LinkedHashMap<>();
+                    artworkHeaders.put("Cache-Control",
+                            "public, max-age=31536000, immutable");
+                    return new ApiResponse(200, artwork, "image/jpeg", artworkHeaders);
+                } catch (Exception e) {
+                    return new ApiResponse(404, new byte[0], "text/plain",
+                            new java.util.LinkedHashMap<>());
+                }
+            }
+            if (method.equals("GET") && path.startsWith("/api/library/")
+                    && path.endsWith("/probe")) {
+                String id = decode(path.substring("/api/library/".length(),
+                        path.length() - "/probe".length()));
+                try {
+                    return okData(libraryService.probe(id));
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Could not probe the audio file");
+                }
+            }
+            if (method.equals("POST") && path.startsWith("/api/library/")
+                    && path.endsWith("/trim")) {
+                String id = decode(path.substring("/api/library/".length(),
+                        path.length() - "/trim".length()));
+                String start = body.has("start") && !body.isNull("start")
+                        ? body.optString("start") : null;
+                String end = body.has("end") && !body.isNull("end")
+                        ? body.optString("end") : null;
+                try {
+                    JSONObject data = libraryService.trim(id, start, end);
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("message", "Trim applied.");
+                    out.put("data", data);
+                    return new ApiResponse(200, out.toString());
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Could not trim the audio file");
+                }
+            }
+            if (method.equals("POST") && path.startsWith("/api/library/")
+                    && path.endsWith("/edit")) {
+                String id = decode(path.substring("/api/library/".length(),
+                        path.length() - "/edit".length()));
+                try {
+                    JSONObject envelope = libraryService.edit(id, body);
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("message", envelope.optString("message", "Changes applied."));
+                    out.put("data", envelope.optJSONObject("data"));
+                    return new ApiResponse(200, out.toString());
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Could not update the audio file");
+                }
+            }
+            if (method.equals("DELETE") && path.startsWith("/api/library/")) {
+                String id = decode(path.substring("/api/library/".length()));
+                try {
+                    String message = libraryService.delete(id);
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("message", message);
+                    return new ApiResponse(200, out.toString());
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Could not delete the file.");
+                }
+            }
+            if (method.equals("POST") && path.startsWith("/api/tags/apply/")) {
+                String id = decode(path.substring("/api/tags/apply/".length()));
+                JSONObject tags = body.has("tags")
+                        && body.opt("tags") instanceof JSONObject
+                        ? body.optJSONObject("tags") : null;
+                try {
+                    JSONObject envelope = libraryService.applyTags(id, tags);
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("message", envelope.optString("message", ""));
+                    out.put("coverDropped", envelope.optBoolean("coverDropped", false));
+                    if (envelope.has("coverDropReason")) {
+                        out.put("coverDropReason", envelope.optString("coverDropReason"));
+                    }
+                    out.put("job", envelope.optJSONObject("job"));
+                    return new ApiResponse(200, out.toString());
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Failed to apply audio tags");
+                }
+            }
+            if (method.equals("POST") && path.equals("/api/files/reveal")) {
+                String jobId = body.optString("jobId", "");
+                if (jobId.isEmpty()) {
+                    return error(400, "jobId is required");
+                }
+                try {
+                    String revealedPath = libraryService.reveal(jobId);
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("path", revealedPath);
+                    return new ApiResponse(200, out.toString());
+                } catch (LibraryService.LibraryException e) {
+                    return error(e.status, e.getMessage());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Could not reveal the file.");
                 }
             }
             return error(404, "API endpoint not found");

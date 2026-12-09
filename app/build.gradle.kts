@@ -10,16 +10,41 @@ android {
         applicationId = "com.ytmc.converter"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 1
+        versionName = providers.gradleProperty("appVersionName").orNull ?: "0.1.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    signingConfigs {
+        // Release signing comes from CI: RELEASE_STORE_FILE env (or
+        // -PreleaseStoreFile) plus matching passwords/alias. Locally
+        // without those, release falls back to the debug signing so
+        // assembleRelease stays installable for testing.
+        create("release") {
+            val storeFilePath = providers.gradleProperty("releaseStoreFile").orNull
+                ?: System.getenv("RELEASE_STORE_FILE")
+            if (storeFilePath != null) {
+                storeFile = file(storeFilePath)
+                storePassword = providers.gradleProperty("releaseStorePassword").orNull
+                    ?: System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = providers.gradleProperty("releaseKeyAlias").orNull
+                    ?: System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = providers.gradleProperty("releaseKeyPassword").orNull
+                    ?: System.getenv("RELEASE_KEY_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = if (signingConfigs.getByName("release").storeFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false

@@ -2,6 +2,7 @@ export interface YtmcNativeBridge {
   pasteFromClipboard: () => string;
   copyToClipboard: (text: string) => boolean;
   pickDirectory: () => void;
+  openExternalUrl: (url: string) => boolean;
 }
 
 declare global {
@@ -47,6 +48,15 @@ export const NativeBridge = {
       window.ytmcNative.pickDirectory();
       return true;
     }
+    return false;
+  },
+
+  openExternalUrl(url: string): boolean {
+    try {
+      if (window.ytmcNative?.openExternalUrl(url)) {
+        return true;
+      }
+    } catch {}
     return false;
   },
 };

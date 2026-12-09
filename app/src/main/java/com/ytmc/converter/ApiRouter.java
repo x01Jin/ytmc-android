@@ -50,13 +50,14 @@ public class ApiRouter {
     private final ConversionService conversionService;
     private final LibraryStore libraryStore;
     private final LibraryService libraryService;
+    private final UpdateService updateService;
 
     public ApiRouter(android.content.Context appContext, SettingsService settingsService,
                      HistoryStore historyStore, CookieService cookieService,
                      MetadataService metadataService, YouTubeService youTubeService,
                      TagFetcherService tagFetcherService, JobManager jobManager,
                      ConversionService conversionService, LibraryStore libraryStore,
-                     LibraryService libraryService) {
+                     LibraryService libraryService, UpdateService updateService) {
         this.appContext = appContext;
         this.settingsService = settingsService;
         this.historyStore = historyStore;
@@ -68,6 +69,7 @@ public class ApiRouter {
         this.conversionService = conversionService;
         this.libraryStore = libraryStore;
         this.libraryService = libraryService;
+        this.updateService = updateService;
     }
 
     public ApiResponse dispatch(String method, String path, Map<String, String> query,
@@ -471,6 +473,24 @@ public class ApiRouter {
                 } catch (Exception e) {
                     return error(500, e.getMessage() != null ? e.getMessage()
                             : "Could not reveal the file.");
+                }
+            }
+            if (method.equals("GET") && path.equals("/api/app-update/status")) {
+                return okData(updateService.status(false));
+            }
+            if (method.equals("POST") && path.equals("/api/app-update/check")) {
+                return okData(updateService.status(true));
+            }
+            if (method.equals("POST") && path.equals("/api/app-update/download")) {
+                try {
+                    long downloadId = updateService.download();
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("downloadId", downloadId);
+                    return new ApiResponse(200, out.toString());
+                } catch (Exception e) {
+                    return error(500, e.getMessage() != null ? e.getMessage()
+                            : "Could not start the update download.");
                 }
             }
             return error(404, "API endpoint not found");

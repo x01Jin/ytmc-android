@@ -108,9 +108,10 @@ public class MainActivity extends Activity {
                 libraryStore, cookieService, metadataService);
         LibraryService libraryService = new LibraryService(
                 getApplicationContext(), settingsService, libraryStore, jobManager);
+        UpdateService updateService = new UpdateService(getApplicationContext(), dataDir);
         ApiRouter apiRouter = new ApiRouter(this, settingsService, historyStore, cookieService,
                 metadataService, youTubeService, new TagFetcherService(),
-                jobManager, conversionService, libraryStore, libraryService);
+                jobManager, conversionService, libraryStore, libraryService, updateService);
         server = new LocalServer(this, this::buildHealthJson, apiRouter, () -> loopbackToken);
         try {
             int port = server.start();
@@ -118,6 +119,7 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             Log.e(TAG, "Local server failed to start", e);
         }
+        new Thread(() -> updateService.checkOnLaunch()).start();
     }
 
     private static final int REQUEST_PICK_DIRECTORY = 4201;
@@ -164,6 +166,22 @@ public class MainActivity extends Activity {
                 return true;
             } catch (Exception e) {
                 Log.w(TAG, "copyToClipboard failed: " + e);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean openExternalUrl(String url) {
+            if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+                return false;
+            }
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return true;
+            } catch (Exception e) {
+                Log.w(TAG, "openExternalUrl failed: " + e);
                 return false;
             }
         }

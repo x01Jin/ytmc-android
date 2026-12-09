@@ -1,0 +1,29 @@
+version: 2
+
+# Dependency and action update detection. Dependabot opens pull
+# requests weekly (Mondays); merging a PR is a manual owner decision.
+# Security alert emails are enabled in repo Settings > Advanced
+# Security (code scanning alerts and Dependabot alerts), one click
+# for the owner after the first push.
+
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: npm
+    directory: "/webui"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5

@@ -439,4 +439,49 @@ export namespace ApiClient {
       throw new Error(json.error || 'Could not reveal the file');
     }
   }
+
+  export interface AppUpdateStatus {
+    currentVersion: string;
+    latestVersion: string | null;
+    updateAvailable: boolean;
+    releaseUrl: string;
+    apkUrl: string;
+    apkName: string;
+    lastCheckedAt: number;
+    error?: string;
+  }
+
+  export async function getAppUpdateStatus(): Promise<AppUpdateStatus> {
+    const res = await fetch('/api/app-update/status', { headers: await authHeaders() });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Could not read update status');
+    }
+    return json.data;
+  }
+
+  export async function checkAppUpdate(): Promise<AppUpdateStatus> {
+    const res = await fetch('/api/app-update/check', {
+      method: 'POST',
+      headers: await mutatingHeaders(),
+      body: '{}',
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Could not check for updates');
+    }
+    return json.data;
+  }
+
+  export async function downloadAppUpdate(): Promise<void> {
+    const res = await fetch('/api/app-update/download', {
+      method: 'POST',
+      headers: await mutatingHeaders(),
+      body: '{}',
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Could not start the update download');
+    }
+  }
 }

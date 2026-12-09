@@ -136,6 +136,39 @@ Your verification links after the first push:
 - Latest run detail shows job "Spike 1 debug build" green, with artifact
   `spike1-debug-apk` downloadable from the run summary (retention 14 days).
 
+## 4b. Current pipelines, releases and in-app updates
+
+Public repo: https://github.com/x01Jin/ytmc-android
+
+- `ci.yml` (push to main, pull requests): Node 22 webui build into app
+  assets, JDK 21, Android SDK 35, `:app:assembleDebug`, non-blocking
+  lint with report artifact, debug APK artifact (14 days).
+- `release.yml` (tag `v*.*.*`): same build, versionName from the tag,
+  versionCode = major*1000000 + minor*1000 + patch (passed as
+  `-PappVersionName` / `-PappVersionCode`), signed release APK named
+  `ytmc-<tag>.apk` with a `.sha256` file, published as a GitHub
+  Release with generated notes.
+- Dependabot (`.github/dependabot.yml`): weekly PRs for GitHub
+  Actions, npm (`webui`), and Gradle. Also enable Dependabot alerts
+  and code scanning in repo Settings > Advanced Security.
+
+Cutting a release:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The app itself detects updates: an on-launch check throttled to once
+per 24 hours plus a manual check in Settings > App Updates reads the
+latest GitHub release of this repo, compares versions, shows a
+notification when an update exists, and downloads the APK through
+the Android DownloadManager into Downloads (tapping the completion
+notification opens the installer). Updates only install in place
+while releases keep the same signing key, so add the real keystore
+secrets in section 5 before distributing beyond testers; without
+them CI signs with a generated debug key.
+
 ## 5. Release signing secrets (create later, together)
 
 No signing material exists yet and none is committed. When the real app

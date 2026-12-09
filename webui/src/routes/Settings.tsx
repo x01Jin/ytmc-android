@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { UpdatePanel } from '../components/UpdatePanel';
+import { AppUpdatePanel } from '../components/AppUpdatePanel';
 import { NativeBridge } from '../services/nativeBridge';
 import { useSession, useSettings } from '../store/appStore';
 
@@ -180,7 +180,7 @@ export function SettingsRoute() {
         </button>
       </section>
 
-      <UpdatePanel />
+      <AppUpdatePanel />
 
       {isCookieModalOpen && (
         <Suspense fallback={null}>

@@ -17,8 +17,8 @@ The desktop original lives in a separate repository and served as the behavior r
 
 <table>
   <tr>
+    <td align="center"><img src="docs/screenshots/convert.png" width="200" alt="Convert tab with a YouTube link inspected, showing the Rick Astley video metadata and format choices" /><br/><sub>Convert</sub></td>
     <td align="center"><img src="docs/screenshots/library.png" width="200" alt="Library list with artwork and labeled actions" /><br/><sub>Library</sub></td>
-    <td align="center"><img src="docs/screenshots/trimmer.png" width="200" alt="Trimmer with preview player and selection readout" /><br/><sub>Trimmer</sub></td>
     <td align="center"><img src="docs/screenshots/tagger.png" width="200" alt="Tagger with matching tags from music databases" /><br/><sub>Tagger</sub></td>
     <td align="center"><img src="docs/screenshots/settings.png" width="200" alt="Settings with active folder card and app updates" /><br/><sub>Settings and updates</sub></td>
   </tr>

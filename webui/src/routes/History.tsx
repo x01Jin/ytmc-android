@@ -1,6 +1,7 @@
 import { Check, FileAudio, Link2, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ApiClient } from '../services/apiClient';
+import { NativeBridge } from '../services/nativeBridge';
 import { useConvertDraft, useHistory } from '../store/appStore';
 
 export const canonicalWatchUrl = ApiClient.youTubeWatchUrl;
@@ -24,14 +25,13 @@ export function HistoryRoute({ onReconvert }: { onReconvert: () => void }) {
   const entries = history.entries;
 
   const handleCopyLink = async (jobId: string, videoId: string) => {
-    try {
-      await navigator.clipboard.writeText(canonicalWatchUrl(videoId));
-      setCopiedId(jobId);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedId(null), COPY_CONFIRM_TIMEOUT_MS);
-    } catch {
+    if (!(await NativeBridge.copyText(canonicalWatchUrl(videoId)))) {
       setCopiedId(null);
+      return;
     }
+    setCopiedId(jobId);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedId(null), COPY_CONFIRM_TIMEOUT_MS);
   };
 
   const handleReconvert = (videoId: string) => {

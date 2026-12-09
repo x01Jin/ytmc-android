@@ -1,10 +1,21 @@
 package com.ytmc.converter;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+
+import org.json.JSONObject;
 
 import com.arthenica.ffmpegkit.FFmpegKit;
 import com.arthenica.ffmpegkit.ReturnCode;
@@ -54,6 +65,23 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         setContentView(webView);
+        webView.addJavascriptInterface(new NativeBridge(), "ytmcNative");
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                boolean clipboard = false;
+                for (String resource : request.getResources()) {
+                    if (resource.contains("clipboard")) {
+                        clipboard = true;
+                    }
+                }
+                if (clipboard) {
+                    request.grant(request.getResources());
+                } else {
+                    request.deny();
+                }
+            }
+        });
         // Android 15 edge-to-edge is opted out in the manifest
         // (windowOptOutEdgeToEdgeEnforcement), so the platform reserves
         // the status and navigation bars and content starts below them
@@ -75,6 +103,104 @@ public class MainActivity extends Activity {
             webView.loadUrl("http://127.0.0.1:" + port + "/");
         } catch (IOException e) {
             Log.e(TAG, "Local server failed to start", e);
+        }
+    }
+
+    private static final int REQUEST_PICK_DIRECTORY = 4201;
+    private static final String PREFS_NAME = "native_bridge";
+    private static final String PREF_PICKED_TREE_URI = "picked_tree_uri";
+
+    /**
+     * Native capabilities the desktop build got from Electron or the
+     * web platform APIs. WebView denies navigator.clipboard by default
+     * and has no folder dialog, so clipboard and directory picking go
+     * through Android framework APIs here instead.
+     */
+    public class NativeBridge {
+
+        @JavascriptInterface
+        public String pasteFromClipboard() {
+            try {
+                ClipboardManager manager =
+                        (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (manager == null || !manager.hasPrimaryClip()) {
+                    return "";
+                }
+                ClipData clip = manager.getPrimaryClip();
+                if (clip == null || clip.getItemCount() == 0) {
+                    return "";
+                }
+                CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
+                return text == null ? "" : text.toString();
+            } catch (Exception e) {
+                Log.w(TAG, "pasteFromClipboard failed: " + e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean copyToClipboard(String text) {
+            try {
+                ClipboardManager manager =
+                        (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (manager == null) {
+                    return false;
+                }
+                manager.setPrimaryClip(ClipData.newPlainText("YTMC", text));
+                return true;
+            } catch (Exception e) {
+                Log.w(TAG, "copyToClipboard failed: " + e);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void pickDirectory() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                startActivityForResult(intent, REQUEST_PICK_DIRECTORY);
+            });
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_PICK_DIRECTORY || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+        Uri treeUri = data.getData();
+        if (treeUri == null) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String previous = prefs.getString(PREF_PICKED_TREE_URI, null);
+        if (previous != null && !previous.equals(treeUri.toString())) {
+            try {
+                getContentResolver().releasePersistableUriPermission(
+                        Uri.parse(previous),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception e) {
+            Log.w(TAG, "takePersistableUriPermission failed: " + e);
+        }
+        prefs.edit().putString(PREF_PICKED_TREE_URI, treeUri.toString()).apply();
+        Log.w(TAG, "DIR_PICKED_OK");
+        if (webView != null) {
+            String js = "window.__ytmcPickedDirectory && window.__ytmcPickedDirectory("
+                    + JSONObject.quote(treeUri.toString()) + ")";
+            webView.evaluateJavascript(js, null);
         }
     }
 
@@ -215,6 +341,7 @@ public class MainActivity extends Activity {
             server.stop();
         }
         if (webView != null) {
+            webView.removeJavascriptInterface("ytmcNative");
             webView.destroy();
         }
         super.onDestroy();

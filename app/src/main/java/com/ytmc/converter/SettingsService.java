@@ -59,17 +59,19 @@ public class SettingsService {
         if (error != null) {
             throw new IllegalArgumentException(error);
         }
-        File dir = new File(next);
-        if (!dir.exists()) {
-            dir.mkdirs();
+        if (!next.startsWith("content://")) {
+            File dir = new File(next);
+            if (!dir.exists()) {
+                dir.mkdirs();
+            }
+            File probe = new File(dir, WRITE_TEST_FILENAME);
+            try (FileWriter w = new FileWriter(probe, false)) {
+                w.write("ok");
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Folder is not writable. Pick a folder you can write to.");
+            }
+            probe.delete();
         }
-        File probe = new File(dir, WRITE_TEST_FILENAME);
-        try (FileWriter w = new FileWriter(probe, false)) {
-            w.write("ok");
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Folder is not writable. Pick a folder you can write to.");
-        }
-        probe.delete();
         JSONObject obj = new JSONObject();
         obj.put("downloadsDir", next);
         JsonFiles.atomicWrite(settingsFile, obj.toString(2));
@@ -94,6 +96,12 @@ public class SettingsService {
             return "Library folder path is required.";
         }
         String normalized = dir.trim();
+        if (normalized.startsWith("content://")) {
+            // Android SAF tree URI picked via the system document
+            // picker. Persisted permission is held natively; library
+            // file operations resolve through DocumentFile.
+            return normalized.length() >= 4096 ? "Path is too long. Choose a shorter folder." : null;
+        }
         if (!normalized.startsWith("/")) {
             return "Library folder must be an absolute path.";
         }

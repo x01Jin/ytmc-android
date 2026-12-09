@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { UpdatePanel } from '../components/UpdatePanel';
+import { NativeBridge } from '../services/nativeBridge';
 import { useSession, useSettings } from '../store/appStore';
 
 const CookieModal = lazy(() =>
@@ -33,6 +34,10 @@ export function SettingsRoute() {
       if (picked) setFolder(picked);
       return;
     }
+    if (NativeBridge.pickDirectory()) {
+      window.__ytmcPickedDirectory = uri => setFolder(uri);
+      return;
+    }
     const input = window.prompt('Library folder (absolute path):', folder);
     if (input !== null) setFolder(input);
   };
@@ -43,8 +48,8 @@ export function SettingsRoute() {
       setSaveError('Library folder is required. Pick a folder or enter an absolute path.');
       return;
     }
-    if (!/^(?:[a-zA-Z]:\\|\\\\|\/)/.test(trimmedFolder)) {
-      setSaveError('Library folder must be an absolute path.');
+    if (!/^(?:[a-zA-Z]:\\|\\\\|\/|content:\/\/)/.test(trimmedFolder)) {
+      setSaveError('Library folder must be an absolute path or a picked folder.');
       return;
     }
     setIsSaving(true);
@@ -111,7 +116,7 @@ export function SettingsRoute() {
               spellCheck={false}
               value={folder}
               onChange={e => setFolder(e.target.value)}
-              placeholder="C:\Users\you\Downloads\YT Music…"
+              placeholder="Pick a folder, or enter an absolute path…"
               className="px-input min-w-0 flex-1 text-sm"
             />
             <button type="button" className="px-btn text-sm" onClick={() => void pickFolder()}>

@@ -1,6 +1,7 @@
 import { Check, Download, ExternalLink, Link2, Play, Search, X } from 'lucide-react';
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ApiClient } from '../services/apiClient';
+import { NativeBridge } from '../services/nativeBridge';
 import { useConvertDraft } from '../store/appStore';
 import type { YouTubeSearchResult } from '../types';
 
@@ -61,14 +62,13 @@ export function YouTubeRoute({ onDownload, active }: { onDownload: () => void; a
   };
 
   const handleCopyLink = async (videoId: string) => {
-    try {
-      await navigator.clipboard.writeText(ApiClient.youTubeWatchUrl(videoId));
-      setCopiedId(videoId);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopiedId(null), COPY_CONFIRM_TIMEOUT_MS);
-    } catch {
+    if (!(await NativeBridge.copyText(ApiClient.youTubeWatchUrl(videoId)))) {
       setCopiedId(null);
+      return;
     }
+    setCopiedId(videoId);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedId(null), COPY_CONFIRM_TIMEOUT_MS);
   };
 
   const handleDownload = (videoId: string) => {

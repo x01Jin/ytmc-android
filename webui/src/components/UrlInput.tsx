@@ -1,4 +1,5 @@
 import { ArrowRight, Clipboard, Loader2, X } from 'lucide-react';
+import { NativeBridge } from '../services/nativeBridge';
 import React, { useState } from 'react';
 
 interface UrlInputProps {
@@ -16,14 +17,17 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
     /(?:youtube\.com\/(?:watch|embed|shorts|live)|youtu\.be\/)/i.test(trimmed);
 
   const handlePaste = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        onChange(text);
-        setCopiedNotification(true);
-        setTimeout(() => setCopiedNotification(false), 2000);
-      }
-    } catch {}
+    let text: string | null = NativeBridge.pasteText();
+    if (!text) {
+      try {
+        text = await navigator.clipboard.readText();
+      } catch {}
+    }
+    if (text) {
+      onChange(text);
+      setCopiedNotification(true);
+      setTimeout(() => setCopiedNotification(false), 2000);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

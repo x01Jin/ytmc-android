@@ -37,13 +37,13 @@ export function TagPane() {
         <p
           role="status"
           aria-live="polite"
-          className="border-2 border-px-ok bg-px-bg p-2 text-xs text-px-ok"
+          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
         >
           {notice}
         </p>
       )}
       {error && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2 text-xs text-px-err">
+        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
           {error}
         </p>
       )}

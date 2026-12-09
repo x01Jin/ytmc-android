@@ -1,4 +1,4 @@
-import { Loader2, Play, Scissors } from 'lucide-react';
+import { Loader2, Pause, Play, Scissors } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ApiClient } from '../../services/apiClient';
 import { formatSeconds, parseTimeToSeconds } from '../../utils/time';
@@ -33,6 +33,7 @@ export function TrimPane() {
   const [isSaving, setIsSaving] = useState(false);
   const [confirmArmed, setConfirmArmed] = useState(false);
   const [mediaNonce, setMediaNonce] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const [prevJobId, setPrevJobId] = useState(record.jobId);
   useEffect(() => {
@@ -84,6 +85,28 @@ export function TrimPane() {
     setConfirmArmed(false);
   };
 
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio) {
+      return;
+    }
+    if (audio.paused) {
+      void audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  };
+
+  const handleSeek = (event: { target: { value: string } }) => {
+    const audio = audioRef.current;
+    const next = Number(event.target.value);
+    if (!audio || Number.isNaN(next)) {
+      return;
+    }
+    audio.currentTime = next;
+    setPosition(next);
+  };
+
   const handleApply = async () => {
     if (!selectionValid) {
       setFieldError('Check the trim bounds: start must be before end and inside the track.');
@@ -127,7 +150,7 @@ export function TrimPane() {
   const previewSrc = `${previewBase}${previewBase.includes('?') ? '&' : '?'}v=${mediaNonce}`;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <audio
         ref={audioRef}
         key={`${record.jobId}:${mediaNonce}`}
@@ -140,23 +163,46 @@ export function TrimPane() {
             setDuration(prev => prev ?? d);
           }
         }}
-        controls
-        className="w-full"
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        className="hidden"
         aria-label={`Preview ${record.title}`}
       />
 
-      <div className="px-tabular flex justify-between text-[11px] text-px-dim" aria-live="off">
-        <span>Position {formatSeconds(position)}</span>
-        <span>
-          {isProbing
-            ? 'Reading duration…'
-            : duration !== null
-              ? `Length ${formatSeconds(duration)}`
-              : 'Length unknown'}
+      <div className="flex items-center gap-3 border-2 border-px-line bg-px-panel-2 p-2">
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
+          aria-pressed={isPlaying}
+          className="px-btn flex h-12 w-12 shrink-0 items-center justify-center !p-0"
+        >
+          {isPlaying ? (
+            <Pause className="h-5 w-5" aria-hidden="true" />
+          ) : (
+            <Play className="h-5 w-5" aria-hidden="true" />
+          )}
+        </button>
+        <span className="px-tabular w-11 shrink-0 text-center text-xs">
+          {formatSeconds(position)}
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={duration ?? 0}
+          step={0.1}
+          value={position}
+          onChange={handleSeek}
+          disabled={duration === null}
+          aria-label="Seek preview"
+          className="min-w-0 flex-1 accent-[#7c5cff]"
+        />
+        <span className="px-tabular w-11 shrink-0 text-center text-xs text-px-dim">
+          {isProbing ? '…' : duration !== null ? formatSeconds(duration) : '--:--'}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="flex flex-col gap-3">
         <div>
           <label
             htmlFor={`trim-start-${record.jobId}`}
@@ -180,12 +226,12 @@ export function TrimPane() {
                 setConfirmArmed(false);
               }}
               placeholder="0:00…"
-              className="px-input min-w-0 flex-1 py-1.5 text-sm"
+              className="px-input h-11 min-w-0 flex-1 text-base sm:text-sm"
             />
             <button
               type="button"
               onClick={() => seekTo(parseTimeToSeconds(start))}
-              className="px-btn shrink-0 !px-2 !py-1 text-xs"
+              className="px-btn flex min-h-11 min-w-11 shrink-0 items-center justify-center !px-2 text-xs"
               aria-label="Preview from start time"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
@@ -193,7 +239,7 @@ export function TrimPane() {
             <button
               type="button"
               onClick={() => setFromPosition('start')}
-              className="px-btn shrink-0 !px-2 !py-1 text-xs"
+              className="px-btn flex min-h-11 min-w-11 shrink-0 items-center justify-center !px-2 text-xs"
               title="Use current playback position as start"
             >
               Set
@@ -222,12 +268,12 @@ export function TrimPane() {
                 setConfirmArmed(false);
               }}
               placeholder="2:45…"
-              className="px-input min-w-0 flex-1 py-1.5 text-sm"
+              className="px-input h-11 min-w-0 flex-1 text-base sm:text-sm"
             />
             <button
               type="button"
               onClick={() => seekTo(end.trim() ? parseTimeToSeconds(end) : duration)}
-              className="px-btn shrink-0 !px-2 !py-1 text-xs"
+              className="px-btn flex min-h-11 min-w-11 shrink-0 items-center justify-center !px-2 text-xs"
               aria-label="Preview from end time"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
@@ -235,7 +281,7 @@ export function TrimPane() {
             <button
               type="button"
               onClick={() => setFromPosition('end')}
-              className="px-btn shrink-0 !px-2 !py-1 text-xs"
+              className="px-btn flex min-h-11 min-w-11 shrink-0 items-center justify-center !px-2 text-xs"
               title="Use current playback position as end"
             >
               Set
@@ -244,18 +290,28 @@ export function TrimPane() {
         </div>
       </div>
 
-      <label className="flex cursor-pointer items-center gap-2 text-xs text-px-dim">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-px-text">
         <input
           type="checkbox"
           checked={loopSelection}
           onChange={e => setLoopSelection(e.target.checked)}
-          className="h-4 w-4 accent-[#7c5cff]"
+          className="h-5 w-5 shrink-0 accent-[#7c5cff]"
         />
         <span>Loop the selected region during preview</span>
       </label>
 
+      {(start.trim() || end.trim()) && (
+        <p className="px-tabular text-xs text-px-dim" role="status">
+          {selectionValid
+            ? `Selection: ${formatSeconds(startSecs)} to ${
+                endSecs !== null ? formatSeconds(endSecs) : 'end'
+              } (${formatSeconds(Math.max(0, (endSecs ?? duration ?? startSecs) - startSecs))})`
+            : 'Selection is outside the track bounds.'}
+        </p>
+      )}
+
       {fieldError && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2 text-xs text-px-err">
+        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
           {fieldError}
         </p>
       )}
@@ -263,7 +319,7 @@ export function TrimPane() {
         <p
           role="status"
           aria-live="polite"
-          className="border-2 border-px-ok bg-px-bg p-2 text-xs text-px-ok"
+          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
         >
           {status}
         </p>
@@ -273,7 +329,7 @@ export function TrimPane() {
         type="button"
         onClick={() => void handleApply()}
         disabled={isSaving}
-        className={`px-btn flex w-full items-center justify-center gap-2 !py-2 text-sm font-bold ${
+        className={`px-btn px-btn-primary flex min-h-12 w-full items-center justify-center gap-2 text-base font-bold ${
           confirmArmed ? '!border-px-err !bg-px-err !text-[#0b0b12]' : ''
         }`}
       >

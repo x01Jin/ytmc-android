@@ -1,4 +1,6 @@
-import { ArrowLeft, Pencil, Scissors, Settings2, Tag } from 'lucide-react';
+import { ArrowLeft, Scissors, Settings2, Tag } from 'lucide-react';
+import { TrackArtwork } from '../TrackArtwork';
+import { formatFileSize } from '../../utils/format';
 import React, { createContext, use, useCallback, useId, useRef, useState } from 'react';
 import type { LibraryRecord } from '../../types';
 import { AdvancedPane } from './AdvancedPane';
@@ -118,23 +120,34 @@ export function LibraryEditPanel({
 
   return (
     <EditPanelContext value={{ record, tab, baseId, onEdited }}>
-      <div className="min-w-0 border-t-2 border-px-line bg-px-bg p-2">
-        <div className="mb-2 flex items-center gap-2 text-[11px] text-px-dim sm:mb-1 sm:gap-1.5">
-          {onClose && (
+      <div className="min-w-0 space-y-3 border-t-2 border-px-line bg-px-bg p-3 sm:p-2">
+        {onClose && (
+          <div className="sm:hidden">
             <button
               type="button"
               onClick={onClose}
               aria-label="Back to library"
-              className="px-btn flex min-h-11 shrink-0 items-center gap-1.5 !px-3 text-xs sm:hidden"
+              className="px-btn flex min-h-11 items-center gap-1.5 !px-3 text-sm"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Library</span>
             </button>
-          )}
-          <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            Editing <span className="font-semibold text-px-text">{record.fileName}</span>
-          </span>
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <TrackArtwork
+            src={record.thumbnail}
+            className="h-12 w-12 shrink-0 border-2 border-px-line bg-px-bg object-cover"
+          />
+          <div className="min-w-0">
+            <p className="line-clamp-2 break-words text-sm font-semibold leading-snug">
+              {record.title}
+            </p>
+            <p className="px-tabular mt-0.5 truncate text-xs text-px-dim">
+              {record.author} • {record.format.toUpperCase()} •{' '}
+              {formatFileSize(record.fileSizeBytes)}
+            </p>
+          </div>
         </div>
         <EditTabs tab={tab} onTabChange={setTab} baseId={baseId} />
         <div className="pt-3">

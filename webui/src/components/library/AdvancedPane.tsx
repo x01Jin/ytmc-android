@@ -67,30 +67,36 @@ export function AdvancedPane() {
   return (
     <div className="space-y-4">
       <div>
-        <label
-          htmlFor={`adv-format-${record.jobId}`}
-          className="mb-1 block text-xs font-semibold text-px-text"
-        >
-          File Extension & Codec
-        </label>
-        <select
-          id={`adv-format-${record.jobId}`}
-          name={`adv-format-${record.jobId}`}
-          value={format}
-          onChange={e => {
-            setFormat(e.target.value);
-            markDirty();
-          }}
-          className="px-select w-full text-sm"
-        >
-          {FORMATS.map(f => (
-            <option key={f} value={f}>
-              .{f} {f === record.format ? '(current)' : ''}
-            </option>
-          ))}
-        </select>
+        <span className="mb-2 block text-xs font-semibold text-px-text">
+          File Extension and Codec
+        </span>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="File extension and codec">
+          {FORMATS.map(f => {
+            const selected = format === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setFormat(f);
+                  markDirty();
+                }}
+                className={`flex min-h-11 items-center justify-center border-2 px-2 text-sm font-bold transition-colors ${
+                  selected
+                    ? 'border-px-acc bg-px-panel-2 text-px-acc'
+                    : 'border-px-line bg-px-bg text-px-text hover:border-px-dim'
+                }`}
+              >
+                .{f}
+                {f === record.format ? <span className="ml-1 text-[10px] font-normal">now</span> : null}
+              </button>
+            );
+          })}
+        </div>
         {touchesAudio && (
-          <p className="mt-1 text-[11px] text-px-warn" role="note">
+          <p className="mt-2 text-xs text-px-warn" role="note">
             Changing the container re-encodes the audio. Quality cannot exceed the source.
           </p>
         )}
@@ -98,55 +104,72 @@ export function AdvancedPane() {
 
       {format === 'mp3' && (
         <div>
-          <label
-            htmlFor={`adv-bitrate-${record.jobId}`}
-            className="mb-1 block text-xs font-semibold text-px-text"
-          >
-            MP3 Bitrate
-          </label>
-          <select
-            id={`adv-bitrate-${record.jobId}`}
-            name={`adv-bitrate-${record.jobId}`}
-            value={bitrate}
-            onChange={e => {
-              setBitrate(e.target.value as AudioBitrate);
-              markDirty();
-            }}
-            className="px-select w-full text-sm"
-          >
-            <option value="native">Native (~160k)</option>
-            <option value="128k">128 kbps</option>
-            <option value="192k">192 kbps</option>
-            <option value="256k">256 kbps</option>
-            <option value="320k">320 kbps</option>
-          </select>
+          <span className="mb-2 block text-xs font-semibold text-px-text">MP3 Bitrate</span>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="MP3 bitrate">
+            {(
+              [
+                ['native', 'Native ~160k'],
+                ['128k', '128k'],
+                ['192k', '192k'],
+                ['256k', '256k'],
+                ['320k', '320k'],
+              ] as [AudioBitrate, string][]
+            ).map(([value, label]) => {
+              const selected = bitrate === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setBitrate(value);
+                    markDirty();
+                  }}
+                  className={`flex min-h-11 items-center justify-center border-2 px-3 text-sm font-bold transition-colors ${
+                    selected
+                      ? 'border-px-acc bg-px-panel-2 text-px-acc'
+                      : 'border-px-line bg-px-bg text-px-text hover:border-px-dim'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
       <div className="border-t border-px-line pt-3">
-        <span className="mb-2 block text-xs font-semibold text-px-text">Audio Enhancements</span>
+        <span className="block text-xs font-semibold text-px-text">Volume gain</span>
         {volumeBoost !== 100 && (
-          <p className="mt-1 text-[11px] text-px-dim" role="note">
+          <p className="mt-1 text-xs text-px-dim" role="note">
             Requires re-encode. Existing tags and cover art are preserved.
           </p>
         )}
-        <div className="mt-2">
-          <div className="flex items-center justify-between rounded-[2px] border border-px-line bg-px-bg p-2">
-            <span className="text-xs font-semibold text-px-text">Volume gain</span>
-            <select
-              aria-label="Volume gain"
-              value={volumeBoost}
-              onChange={e => {
-                setVolumeBoost(Number(e.target.value));
-                markDirty();
-              }}
-              className="px-select py-1 text-xs"
-            >
-              <option value={100}>100%</option>
-              <option value={125}>125%</option>
-              <option value={150}>150%</option>
-            </select>
-          </div>
+        <div className="mt-2 flex gap-2" role="radiogroup" aria-label="Volume gain">
+          {[100, 125, 150].map(value => {
+            const selected = volumeBoost === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setVolumeBoost(value);
+                  markDirty();
+                }}
+                className={`flex min-h-11 flex-1 items-center justify-center border-2 px-2 text-sm font-bold transition-colors ${
+                  selected
+                    ? 'border-px-acc bg-px-panel-2 text-px-acc'
+                    : 'border-px-line bg-px-bg text-px-text hover:border-px-dim'
+                }`}
+              >
+                {value}%
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -170,7 +193,7 @@ export function AdvancedPane() {
               markDirty();
             }}
             placeholder="Track title…"
-            className="px-input w-full py-1.5 text-sm"
+            className="px-input h-11 w-full text-base sm:text-sm"
           />
         </div>
         <div>
@@ -192,13 +215,13 @@ export function AdvancedPane() {
               markDirty();
             }}
             placeholder="Artist name…"
-            className="px-input w-full py-1.5 text-sm"
+            className="px-input h-11 w-full text-base sm:text-sm"
           />
         </div>
       </div>
 
       {error && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2 text-xs text-px-err">
+        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
           {error}
         </p>
       )}
@@ -206,7 +229,7 @@ export function AdvancedPane() {
         <p
           role="status"
           aria-live="polite"
-          className="border-2 border-px-ok bg-px-bg p-2 text-xs text-px-ok"
+          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
         >
           {notice}
         </p>
@@ -216,7 +239,7 @@ export function AdvancedPane() {
         type="button"
         onClick={() => void handleApply()}
         disabled={isSaving || !dirty}
-        className={`px-btn flex w-full items-center justify-center gap-2 !py-2 text-sm font-bold ${
+        className={`px-btn px-btn-primary flex min-h-12 w-full items-center justify-center gap-2 text-base font-bold ${
           confirmArmed ? '!border-px-err !bg-px-err !text-[#0b0b12]' : ''
         }`}
       >

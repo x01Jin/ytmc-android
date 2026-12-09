@@ -1,0 +1,59 @@
+name: CI
+
+# Builds on every push to main and on every pull request.
+# Current scope: the Phase 1 spike app (spikes/spike1-ytdlp).
+# When the real app module lands at the repo root, add its build job here
+# following the same pattern (setup-java 21, setup-android, gradle assemble).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spike1-build:
+    name: Spike 1 debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('spikes/spike1-ytdlp/**/*.gradle.kts', 'spikes/spike1-ytdlp/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Set up Android SDK 35
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Build spike 1 debug APK
+        working-directory: spikes/spike1-ytdlp
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload spike 1 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spike1-debug-apk
+          path: spikes/spike1-ytdlp/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

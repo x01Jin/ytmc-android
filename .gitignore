@@ -1,0 +1,40 @@
+# Android / Gradle build outputs
+*.apk
+*.aab
+bin/
+gen/
+out/
+.gradle/
+build/
+*/build/
+
+# Local machine config
+local.properties
+
+# Native build intermediates
+.cxx/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+
+# Logs and captures
+*.log
+captures/
+
+# Key material: NEVER commit signing keys or keystores
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.key
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Private agent and recon state (never commit)
+.dsh-super-code/
+.dsh/
+.recon/

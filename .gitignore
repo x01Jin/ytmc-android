@@ -38,3 +38,8 @@ Thumbs.db
 .dsh-super-code/
 .dsh/
 .recon/
+
+# Generated web bundle (built by scripts/build-webui.sh)
+webui/node_modules/
+webui/dist/
+app/src/main/assets/www/

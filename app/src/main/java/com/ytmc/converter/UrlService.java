@@ -57,7 +57,7 @@ public final class UrlService {
             return Long.parseLong(raw);
         }
         long total = 0;
-        total += groupLong(raw, "(\\d+)h");
+        total += groupLong(raw, "(\\d+)h") * 3600;
         total += groupLong(raw, "(\\d+)m") * 60;
         total += groupLong(raw, "(\\d+)s");
         return total > 0 ? total : null;

@@ -207,7 +207,7 @@ public class ConversionService {
                     "stageMessage", nativeFamily
                             ? "Fetching highest native audio stream directly from YouTube..."
                             : "Connecting to YouTube audio stream for "
-                                    + format.toUpperCase() + " conversion..."));
+                                    + format.toUpperCase(java.util.Locale.ROOT) + " conversion..."));
 
             File rawFile = downloadRaw(jobId, canonicalUrl, workDir);
             checkCancelled(jobId);
@@ -225,7 +225,7 @@ public class ConversionService {
                 update(jobId, JobManager.patch(
                         "status", "converting",
                         "progress", 80,
-                        "stageMessage", "Converting to " + format.toUpperCase()
+                        "stageMessage", "Converting to " + format.toUpperCase(java.util.Locale.ROOT)
                                 + " (" + bitrate + ")..."));
                 stageFile = ffmpegConvert(jobId, rawFile, workDir, format, bitrate,
                         targetExt, options);

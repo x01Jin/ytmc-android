@@ -45,7 +45,7 @@ public final class HttpJson {
                     ? conn.getInputStream()
                     : conn.getErrorStream();
             if (in != null) {
-                response.body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                response.body = new String(JsonFiles.readAllBytes(in), StandardCharsets.UTF_8);
             }
             return response;
         } catch (Exception ignored) {

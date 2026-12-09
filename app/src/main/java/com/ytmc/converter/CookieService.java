@@ -74,7 +74,7 @@ public class CookieService {
                 empty.put("sampleDomains", new JSONArray());
                 return empty;
             }
-            String content = new String(Files.readAllBytes(active.toPath()), StandardCharsets.UTF_8);
+            String content = new String(JsonFiles.readAllBytes(active), StandardCharsets.UTF_8);
             List<String> lines = new ArrayList<>();
             for (String line : content.split("\n")) {
                 if (!line.trim().isEmpty() && !line.startsWith("#")) {
@@ -194,9 +194,9 @@ public class CookieService {
                     + "\t" + name + "\t" + value);
         }
         String content = String.join("\n", lines);
-        Files.write(guestCookiesFile.toPath(), content.getBytes(StandardCharsets.UTF_8));
+        writeBytes(guestCookiesFile, content.getBytes(StandardCharsets.UTF_8));
         if (!hasCookies()) {
-            Files.write(cookiesFile.toPath(), content.getBytes(StandardCharsets.UTF_8));
+            writeBytes(cookiesFile, content.getBytes(StandardCharsets.UTF_8));
         }
         JSONObject status = getStatus();
         JSONObject result = new JSONObject();
@@ -279,6 +279,12 @@ public class CookieService {
         }
     }
 
+    private static void writeBytes(File file, byte[] bytes) throws Exception {
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file)) {
+            out.write(bytes);
+        }
+    }
+
     public JSONObject saveCookies(String rawText) throws Exception {
         if (rawText == null || rawText.trim().isEmpty()) {
             throw new IllegalArgumentException("Cookie content cannot be empty");
@@ -339,7 +345,7 @@ public class CookieService {
         if (parent != null && !parent.exists()) {
             parent.mkdirs();
         }
-        Files.write(cookiesFile.toPath(), netscape.getBytes(StandardCharsets.UTF_8));
+        writeBytes(cookiesFile, netscape.getBytes(StandardCharsets.UTF_8));
         JSONObject status = getStatus();
         JSONObject result = new JSONObject();
         result.put("success", true);
@@ -352,11 +358,11 @@ public class CookieService {
 
     public JSONObject clearCookies() {
         try {
-            Files.deleteIfExists(cookiesFile.toPath());
+            cookiesFile.delete();
         } catch (Exception ignored) {
         }
         try {
-            Files.deleteIfExists(guestCookiesFile.toPath());
+            guestCookiesFile.delete();
         } catch (Exception ignored) {
         }
         JSONObject result = new JSONObject();

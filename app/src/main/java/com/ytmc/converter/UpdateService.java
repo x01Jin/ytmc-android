@@ -76,7 +76,7 @@ public class UpdateService {
                         continue;
                     }
                     String name = asset.optString("name", "");
-                    if (name.toLowerCase().endsWith(".apk")) {
+                    if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
                         apkName = name;
                         apkUrl = asset.optString("browser_download_url", "");
                         break;
@@ -269,7 +269,7 @@ public class UpdateService {
             String body = "";
             if (in != null) {
                 try (InputStream stream = in) {
-                    body = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                    body = new String(JsonFiles.readAllBytes(stream), StandardCharsets.UTF_8);
                 }
             }
             if (code < 200 || code >= 300) {

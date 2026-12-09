@@ -76,7 +76,7 @@ public class TagFetcherService {
         JSONArray out = new JSONArray();
         try {
             String endpoint = "https://itunes.apple.com/search?term="
-                    + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&entity=song&limit=10";
+                    + URLEncoder.encode(query, "UTF-8") + "&entity=song&limit=10";
             Map<String, String> headers = new HashMap<>();
             headers.put("Accept", "application/json");
             String body = HttpJson.getBody(endpoint, headers, REQUEST_TIMEOUT_MS);
@@ -126,7 +126,7 @@ public class TagFetcherService {
         JSONArray out = new JSONArray();
         try {
             String endpoint = "https://api.deezer.com/search?q="
-                    + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&limit=10";
+                    + URLEncoder.encode(query, "UTF-8") + "&limit=10";
             Map<String, String> headers = new HashMap<>();
             headers.put("Accept", "application/json");
             String body = HttpJson.getBody(endpoint, headers, REQUEST_TIMEOUT_MS);
@@ -178,7 +178,7 @@ public class TagFetcherService {
         try {
             String cleanQ = query.replaceAll("[^A-Za-z0-9_\\s]", " ").trim();
             String endpoint = "https://musicbrainz.org/ws/2/recording?query="
-                    + URLEncoder.encode(cleanQ, StandardCharsets.UTF_8) + "&fmt=json&limit=10";
+                    + URLEncoder.encode(cleanQ, "UTF-8") + "&fmt=json&limit=10";
             Map<String, String> headers = new HashMap<>();
             headers.put("User-Agent", "YouTubeToMusicConverter/1.0.0 ( music-converter-tagger@app.local )");
             headers.put("Accept", "application/json");

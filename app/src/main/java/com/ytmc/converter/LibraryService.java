@@ -272,7 +272,7 @@ public class LibraryService {
             if (!ok) {
                 return null;
             }
-            return java.nio.file.Files.readAllBytes(temp.toPath());
+            return JsonFiles.readAllBytes(temp);
         } finally {
             //noinspection ResultOfMethodCallIgnored
             temp.delete();
@@ -949,7 +949,7 @@ public class LibraryService {
     }
 
     private String artworkUrl(String jobId) throws Exception {
-        return "/api/library/" + URLEncoder.encode(jobId, StandardCharsets.UTF_8) + "/artwork";
+        return "/api/library/" + URLEncoder.encode(jobId, "UTF-8") + "/artwork";
     }
 
     private String remoteThumbnail(JSONObject record) {

@@ -324,7 +324,7 @@ public class ApiRouter {
                 }
                 String fileName = resolveFileName(id, storedPath);
                 try (java.io.InputStream in = SafFiles.openStored(appContext, storedPath)) {
-                    byte[] bytes = in.readAllBytes();
+                    byte[] bytes = JsonFiles.readAllBytes(in);
                     java.util.Map<String, String> downloadHeaders = new java.util.LinkedHashMap<>();
                     downloadHeaders.put("Content-Disposition",
                             "attachment; filename=\"" + sanitizeHeaderValue(fileName) + "\"");
@@ -541,7 +541,7 @@ public class ApiRouter {
         String mime = mimeForFile(storedPath);
         if (rangeHeader == null || rangeHeader.trim().isEmpty()) {
             try (java.io.InputStream in = SafFiles.openStored(appContext, storedPath)) {
-                byte[] bytes = in.readAllBytes();
+                byte[] bytes = JsonFiles.readAllBytes(in);
                 java.util.Map<String, String> responseHeaders = new java.util.LinkedHashMap<>();
                 responseHeaders.put("Accept-Ranges", "bytes");
                 return new ApiResponse(200, bytes, mime, responseHeaders);

@@ -41,7 +41,7 @@ public class MetadataService {
     public JSONObject fetchOEmbed(String canonicalUrl) {
         try {
             String endpoint = "https://www.youtube.com/oembed?url="
-                    + URLEncoder.encode(canonicalUrl, StandardCharsets.UTF_8) + "&format=json";
+                    + URLEncoder.encode(canonicalUrl, "UTF-8") + "&format=json";
             Map<String, String> headers = new HashMap<>();
             headers.put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
             String body = HttpJson.getBody(endpoint, headers, 10000);
@@ -161,7 +161,7 @@ public class MetadataService {
                 if (!audioOnly) {
                     continue;
                 }
-                String lower = acodec.toLowerCase();
+                String lower = acodec.toLowerCase(java.util.Locale.ROOT);
                 boolean isOpus = lower.contains("opus");
                 boolean isAac = lower.contains("mp4a") || lower.contains("aac");
                 String codecName = isOpus ? "Opus" : isAac ? "AAC" : acodec;

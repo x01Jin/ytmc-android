@@ -61,8 +61,21 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Lint (detection, non-blocking)
-        continue-on-error: true
+      # Blocking gate: unit tests must pass or the build fails.
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Blocking gate: lint errors fail the build (warnings do not).
+      - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
 
       - name: Upload lint report

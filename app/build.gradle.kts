@@ -72,6 +72,7 @@ dependencies {
     implementation("com.arthenica:smart-exception-java:0.2.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.core:core:1.13.1")
+    testImplementation("junit:junit:4.13.2")
 }
 
 // androidx.core 1.13.1 pulls kotlin-stdlib 1.8.22 (which merged the

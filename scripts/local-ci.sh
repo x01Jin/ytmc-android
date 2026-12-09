@@ -17,7 +17,7 @@ esac
 export PATH="$BASH_TOOLS_DIR/jdk-21/bin:$PATH"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SPIKE_DIR="$REPO_ROOT/spikes/spike1-ytdlp"
+SPIKE_DIR="$REPO_ROOT/${1:-spikes/spike1-ytdlp}"
 
 if [ ! -d "$SPIKE_DIR" ]; then
   echo "SPIKE_DIR_MISSING: $SPIKE_DIR"

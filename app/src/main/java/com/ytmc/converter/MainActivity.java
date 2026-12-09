@@ -54,6 +54,11 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         setContentView(webView);
+        // Android 15 edge-to-edge is opted out in the manifest
+        // (windowOptOutEdgeToEdgeEnforcement), so the platform reserves
+        // the status and navigation bars and content starts below them
+        // by guarantee. A WebView insets listener proved unreliable on
+        // TECNO/HiOS (content still crowded the status icons).
 
         File dataDir = new File(getFilesDir(), "data");
         SettingsService settingsService = new SettingsService(
@@ -112,23 +117,36 @@ public class MainActivity extends Activity {
                         break;
                     }
                 }
-                for (int attempt = 1; attempt <= 3; attempt++) {
+                // GitHub API rate-limits unauthenticated callers per IP
+                // (observed 2026-12-09: releases/latest returns 403 rate
+                // limit exceeded for this network and the library maps it
+                // to FileNotFoundException). The update mechanism itself
+                // succeeded in Spike 1 under quota. Attempt at most once
+                // per 24h so repeated launches do not worsen the limit.
+                File stamp = new File(new File(getFilesDir(), "data"), "yt-dlp-update-check.txt");
+                long lastAttempt = 0;
+                String stampRaw = JsonFiles.readIfExists(stamp);
+                if (stampRaw != null) {
+                    try {
+                        lastAttempt = Long.parseLong(stampRaw.trim());
+                    } catch (Exception ignored) {
+                    }
+                }
+                long nowMs = System.currentTimeMillis();
+                if (lastAttempt > 0 && nowMs - lastAttempt < 86400000L) {
+                    Log.w(TAG, "YTDLP_UPDATE_SKIPPED_RECENT ageMs=" + (nowMs - lastAttempt));
+                } else {
+                    try (java.io.FileWriter w = new java.io.FileWriter(stamp, false)) {
+                        w.write(String.valueOf(nowMs));
+                    } catch (Exception ignored) {
+                    }
                     try {
                         Object status = YoutubeDL.getInstance().updateYoutubeDL(
                                 MainActivity.this, YoutubeDL.UpdateChannel._STABLE);
-                        Log.w(TAG, "YTDLP_UPDATE attempt=" + attempt + " status=" + status
+                        Log.w(TAG, "YTDLP_UPDATE status=" + status
                                 + " version=" + YoutubeDL.getInstance().versionName(MainActivity.this));
-                        break;
                     } catch (Exception updateError) {
-                        Log.w(TAG, "YTDLP_UPDATE_FAILED attempt=" + attempt + ": " + updateError);
-                        if (attempt < 3) {
-                            try {
-                                Thread.sleep(3000);
-                            } catch (InterruptedException interrupted) {
-                                Thread.currentThread().interrupt();
-                                break;
-                            }
-                        }
+                        Log.e(TAG, "YTDLP_UPDATE_FAILED attempt=1", updateError);
                     }
                 }
             } catch (Exception e) {

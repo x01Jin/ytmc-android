@@ -34,7 +34,7 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
 
   return (
     <section id="url-input-section" className="w-full space-y-2" aria-label="Video source">
-      <div className="px-panel-raised flex items-center focus-within:border-px-acc">
+      <div className="px-panel-raised flex flex-col gap-2 p-2 focus-within:border-px-acc sm:flex-row sm:items-center sm:gap-0 sm:p-0">
         <label htmlFor="youtube-url-input" className="sr-only">
           YouTube link or video ID
         </label>
@@ -49,10 +49,10 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
           onKeyDown={handleKeyDown}
           placeholder="Paste YouTube link or video ID…"
           disabled={isLoading}
-          className="w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-px-text placeholder:text-px-dim focus:outline-none md:text-base"
+          className="w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-base text-px-text placeholder:text-px-dim focus:outline-none sm:text-sm"
         />
 
-        <div className="flex shrink-0 items-center gap-1.5 pr-2">
+        <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full sm:pr-2">
           {value && (
             <button
               id="clear-url-btn"
@@ -60,7 +60,7 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
               onClick={() => onChange('')}
               aria-label="Clear input"
               title="Clear input"
-              className="px-btn !border-0 !p-1.5"
+              className="px-btn min-h-11 min-w-11 !border-0 !p-2.5 sm:min-h-0 sm:min-w-0 sm:!p-1.5"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -71,7 +71,7 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
             type="button"
             onClick={handlePaste}
             title="Paste from clipboard"
-            className="px-btn hidden !py-1.5 text-xs sm:inline-flex sm:items-center sm:gap-1"
+            className="px-btn inline-flex min-h-11 flex-1 items-center justify-center gap-1 !py-1.5 text-xs sm:min-h-0 sm:flex-none"
           >
             <Clipboard className="h-3.5 w-3.5" aria-hidden="true" />
             <span aria-live="polite">{copiedNotification ? 'Pasted!' : 'Paste'}</span>
@@ -82,7 +82,7 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
             type="button"
             onClick={onSubmit}
             disabled={!trimmed || !isPlausible || isLoading}
-            className="px-btn px-btn-primary inline-flex items-center justify-center gap-1.5 !py-2 text-xs md:text-sm"
+            className="px-btn px-btn-primary inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 !py-2 text-xs sm:min-h-0 sm:flex-none md:text-sm"
           >
             {isLoading ? (
               <>

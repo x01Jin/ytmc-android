@@ -77,6 +77,7 @@ export function TitleBar({ children }: { children?: ReactNode }) {
         target="_blank"
         rel="noopener noreferrer"
         className="px-btn !py-1 !px-2 text-xs"
+        style={{ minHeight: 'auto' }}
         aria-label="Open YT Music Converter on GitHub"
         title="Open YT Music Converter on GitHub"
       >
@@ -96,7 +97,7 @@ export function SideNav({
   return (
     <nav
       aria-label="Primary"
-      className="px-panel flex shrink-0 flex-row gap-1 p-2 sm:w-40 sm:min-h-0 sm:flex-col sm:overflow-y-auto"
+      className="px-panel hidden shrink-0 gap-1 p-2 sm:flex sm:w-40 sm:min-h-0 sm:flex-col sm:overflow-y-auto"
     >
       {ROUTES.map(r => {
         const active = r === route;
@@ -113,6 +114,48 @@ export function SideNav({
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             {ROUTE_LABELS[r]}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function BottomNav({
+  route,
+  onNavigate,
+}: {
+  route: AppRoute;
+  onNavigate: (route: AppRoute) => void;
+}) {
+  return (
+    <nav
+      aria-label="Primary"
+      className="px-panel fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 flex gap-1 p-1.5 sm:hidden"
+    >
+      {ROUTES.map(r => {
+        const active = r === route;
+        const Icon = ROUTE_ICONS[r];
+        return (
+          <button
+            key={r}
+            type="button"
+            onClick={() => onNavigate(r)}
+            aria-current={active ? 'page' : undefined}
+            aria-label={ROUTE_LABELS[r]}
+            className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] leading-tight ${
+              active ? 'text-px-acc' : 'text-px-dim'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-6 w-10 items-center justify-center rounded-sm ${
+                active ? 'bg-px-acc/25' : ''
+              }`}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="max-w-full truncate">{ROUTE_LABELS[r]}</span>
           </button>
         );
       })}
@@ -169,7 +212,7 @@ export function StatusBar({
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-dvh flex-col gap-2 overflow-hidden bg-px-bg p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] font-body text-px-text">
+    <div className="flex h-dvh flex-col gap-2 overflow-hidden bg-px-bg px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:pb-[calc(4.25rem+env(safe-area-inset-bottom))] font-body text-px-text">
       {children}
     </div>
   );

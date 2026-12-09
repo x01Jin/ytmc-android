@@ -134,7 +134,7 @@ export function ConvertRoute() {
       {savedNotice && (
         <div
           role="status"
-          className="px-panel fixed right-4 bottom-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] items-center gap-3 border-px-ok p-3 text-xs sm:text-sm"
+          className="px-panel fixed right-4 bottom-20 z-50 flex w-80 max-w-[calc(100vw-2rem)] items-center gap-3 border-px-ok p-3 text-xs sm:bottom-4 sm:text-sm"
         >
           <CheckCircle2 className="h-5 w-5 shrink-0 text-px-ok" aria-hidden="true" />
           <p>

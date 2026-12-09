@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   AppShell,
+  BottomNav,
   ShellContent,
   ShellMain,
   SideNav,
@@ -129,6 +130,7 @@ function ShellChrome() {
         totalSize={totalSize}
         onRevealFolder={handleRevealFolder}
       />
+      <BottomNav route={route} onNavigate={navigate} />
     </AppShell>
   );
 }

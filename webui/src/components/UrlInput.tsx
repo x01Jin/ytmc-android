@@ -38,6 +38,7 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
         <label htmlFor="youtube-url-input" className="sr-only">
           YouTube link or video ID
         </label>
+        <div className="flex min-w-0 flex-1 items-center">
         <input
           id="youtube-url-input"
           name="youtube-url"
@@ -51,21 +52,21 @@ export const UrlInput: React.FC<UrlInputProps> = ({ value, onChange, onSubmit, i
           disabled={isLoading}
           className="w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-base text-px-text placeholder:text-px-dim focus:outline-none sm:text-sm"
         />
+        {value && (
+          <button
+            id="clear-url-btn"
+            type="button"
+            onClick={() => onChange('')}
+            aria-label="Clear input"
+            title="Clear input"
+            className="px-btn min-h-11 min-w-11 shrink-0 !border-0 !p-2.5 sm:min-h-0 sm:min-w-0 sm:!p-1.5"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+        </div>
 
         <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full sm:pr-2">
-          {value && (
-            <button
-              id="clear-url-btn"
-              type="button"
-              onClick={() => onChange('')}
-              aria-label="Clear input"
-              title="Clear input"
-              className="px-btn min-h-11 min-w-11 !border-0 !p-2.5 sm:min-h-0 sm:min-w-0 sm:!p-1.5"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-
           <button
             id="paste-clipboard-btn"
             type="button"

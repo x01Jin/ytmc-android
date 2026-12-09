@@ -137,79 +137,92 @@ export function YouTubeRoute({ onDownload, active }: { onDownload: () => void; a
             {results.length} {results.length === 1 ? 'result' : 'results'}
           </p>
           {results.map(result => (
-            <div key={result.id} className="px-row flex items-center gap-2 p-2">
-              <span className="h-10 w-10 shrink-0 overflow-hidden border-2 border-px-line bg-px-bg">
-                <img
-                  src={result.thumbnail}
-                  alt=""
-                  width={40}
-                  height={40}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="px-pixelated h-full w-full object-cover"
-                />
-              </span>
-
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{result.title}</span>
-                <span className="px-tabular block truncate text-xs text-px-dim">
-                  {result.author}
-                  {result.duration ? ` • ${result.duration}` : ''}
+            <div
+              key={result.id}
+              className="px-row flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:gap-3"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="aspect-video h-12 w-20 shrink-0 overflow-hidden border-2 border-px-line bg-px-bg sm:h-10 sm:w-16">
+                  <img
+                    src={result.thumbnail}
+                    alt=""
+                    width={80}
+                    height={45}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="px-pixelated h-full w-full object-cover"
+                  />
                 </span>
-              </span>
 
-              <button
-                type="button"
-                className="px-btn shrink-0 !p-2"
-                onClick={() => setPreview(current => (current?.id === result.id ? null : result))}
-                title={preview?.id === result.id ? 'Close preview' : 'Preview video'}
-                aria-label={
-                  preview?.id === result.id
-                    ? `Close preview of ${result.title}`
-                    : `Preview video of ${result.title}`
-                }
-                aria-expanded={preview?.id === result.id}
-                aria-controls="youtube-preview-modal"
-              >
-                {preview?.id === result.id ? (
-                  <X className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-              <button
-                type="button"
-                className="px-btn shrink-0 !p-2"
-                onClick={() => void handleCopyLink(result.id)}
-                title="Copy YouTube link"
-                aria-label={
-                  copiedId === result.id ? 'Link copied' : `Copy YouTube link for ${result.title}`
-                }
-              >
-                {copiedId === result.id ? (
-                  <Check className="h-4 w-4 text-px-ok" aria-hidden="true" />
-                ) : (
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-              <button
-                type="button"
-                className="px-btn shrink-0 !p-2"
-                onClick={() => handleDownload(result.id)}
-                title="Send to Convert"
-                aria-label={`Download ${result.title} via Convert`}
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="px-btn shrink-0 !p-2"
-                onClick={() => ApiClient.openExternalLink(ApiClient.youTubeWatchUrl(result.id))}
-                title="Open in browser"
-                aria-label={`Open ${result.title} in browser`}
-              >
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </button>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 break-words text-sm font-semibold leading-snug">
+                    {result.title}
+                  </span>
+                  <span className="px-tabular mt-0.5 line-clamp-1 block text-xs text-px-dim">
+                    {result.author}
+                    {result.duration ? ` • ${result.duration}` : ''}
+                  </span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 sm:flex sm:shrink-0 sm:items-center">
+                <button
+                  type="button"
+                  className="px-btn flex min-h-11 items-center justify-center gap-1.5 !px-2 text-xs sm:min-h-0"
+                  onClick={() => setPreview(current => (current?.id === result.id ? null : result))}
+                  title={preview?.id === result.id ? 'Close preview' : 'Preview video'}
+                  aria-label={
+                    preview?.id === result.id
+                      ? `Close preview of ${result.title}`
+                      : `Preview video of ${result.title}`
+                  }
+                  aria-expanded={preview?.id === result.id}
+                  aria-controls="youtube-preview-modal"
+                >
+                  {preview?.id === result.id ? (
+                    <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{preview?.id === result.id ? 'Close' : 'Preview'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="px-btn flex min-h-11 items-center justify-center gap-1.5 !px-2 text-xs sm:min-h-0"
+                  onClick={() => void handleCopyLink(result.id)}
+                  title="Copy YouTube link"
+                  aria-label={
+                    copiedId === result.id ? 'Link copied' : `Copy YouTube link for ${result.title}`
+                  }
+                >
+                  {copiedId === result.id ? (
+                    <Check className="h-4 w-4 shrink-0 text-px-ok" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{copiedId === result.id ? 'Copied' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="px-btn flex min-h-11 items-center justify-center gap-1.5 !px-2 text-xs sm:min-h-0"
+                  onClick={() => handleDownload(result.id)}
+                  title="Send to Convert"
+                  aria-label={`Download ${result.title} via Convert`}
+                >
+                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Convert</span>
+                </button>
+                <button
+                  type="button"
+                  className="px-btn flex min-h-11 items-center justify-center gap-1.5 !px-2 text-xs sm:min-h-0"
+                  onClick={() => ApiClient.openExternalLink(ApiClient.youTubeWatchUrl(result.id))}
+                  title="Open in browser"
+                  aria-label={`Open ${result.title} in browser`}
+                >
+                  <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Open</span>
+                </button>
+              </div>
             </div>
           ))}
         </section>

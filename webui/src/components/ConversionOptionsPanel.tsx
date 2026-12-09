@@ -45,7 +45,7 @@ export const ConversionOptionsPanel: React.FC<ConversionOptionsPanelProps> = ({
       className="px-panel w-full space-y-2 p-2"
     >
       <div
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid grid-cols-3 gap-2 sm:grid-cols-3 lg:grid-cols-6"
         role="radiogroup"
         aria-label="Audio format"
       >
@@ -59,7 +59,7 @@ export const ConversionOptionsPanel: React.FC<ConversionOptionsPanelProps> = ({
               role="radio"
               aria-checked={isSelected}
               onClick={() => update({ format: fmt })}
-              className={`flex min-w-0 items-center justify-between gap-1 border-2 px-2.5 py-2 text-left transition-colors ${
+              className={`flex min-h-11 min-w-0 items-center justify-center gap-1 border-2 px-2 py-2 text-center transition-colors sm:justify-between sm:px-2.5 sm:text-left ${
                 isSelected
                   ? 'border-px-acc bg-px-panel-2 text-px-acc'
                   : 'border-px-line bg-px-bg hover:border-px-dim'
@@ -84,7 +84,7 @@ export const ConversionOptionsPanel: React.FC<ConversionOptionsPanelProps> = ({
             id="volume-boost-select"
             value={options.volumeBoost}
             onChange={e => update({ volumeBoost: parseInt(e.target.value, 10) })}
-            className="px-select py-1 text-xs"
+            className="px-select min-h-11 py-1 text-sm sm:min-h-0 sm:text-xs"
           >
             <option value={100}>100%</option>
             <option value={125}>125%</option>
@@ -94,7 +94,7 @@ export const ConversionOptionsPanel: React.FC<ConversionOptionsPanelProps> = ({
       </div>
 
       <label
-        className="flex cursor-pointer items-center gap-2 border-t border-px-line pt-3 text-xs"
+        className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-px-line pt-3 text-xs sm:min-h-0"
         htmlFor="embed-thumbnail-checkbox"
       >
         <input

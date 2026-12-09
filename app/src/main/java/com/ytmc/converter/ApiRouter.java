@@ -21,29 +21,50 @@ public class ApiRouter {
     public static class ApiResponse {
         public int status;
         public String body;
+        public byte[] bodyBytes;
+        public String contentType;
+        public java.util.Map<String, String> headers;
 
         public ApiResponse(int status, String body) {
             this.status = status;
             this.body = body;
         }
+
+        public ApiResponse(int status, byte[] bodyBytes, String contentType,
+                           java.util.Map<String, String> headers) {
+            this.status = status;
+            this.bodyBytes = bodyBytes;
+            this.contentType = contentType;
+            this.headers = headers;
+        }
     }
 
+    private final android.content.Context appContext;
     private final SettingsService settingsService;
     private final HistoryStore historyStore;
     private final CookieService cookieService;
     private final MetadataService metadataService;
     private final YouTubeService youTubeService;
     private final TagFetcherService tagFetcherService;
+    private final JobManager jobManager;
+    private final ConversionService conversionService;
+    private final LibraryStore libraryStore;
 
-    public ApiRouter(SettingsService settingsService, HistoryStore historyStore,
-                     CookieService cookieService, MetadataService metadataService,
-                     YouTubeService youTubeService, TagFetcherService tagFetcherService) {
+    public ApiRouter(android.content.Context appContext, SettingsService settingsService,
+                     HistoryStore historyStore, CookieService cookieService,
+                     MetadataService metadataService, YouTubeService youTubeService,
+                     TagFetcherService tagFetcherService, JobManager jobManager,
+                     ConversionService conversionService, LibraryStore libraryStore) {
+        this.appContext = appContext;
         this.settingsService = settingsService;
         this.historyStore = historyStore;
         this.cookieService = cookieService;
         this.metadataService = metadataService;
         this.youTubeService = youTubeService;
         this.tagFetcherService = tagFetcherService;
+        this.jobManager = jobManager;
+        this.conversionService = conversionService;
+        this.libraryStore = libraryStore;
     }
 
     public ApiResponse dispatch(String method, String path, Map<String, String> query,
@@ -184,25 +205,269 @@ public class ApiRouter {
                 }
             }
             if (method.equals("GET") && path.equals("/api/library")) {
+                JSONArray records = libraryStore.list();
+                long total = 0;
+                for (int i = 0; i < records.length(); i++) {
+                    JSONObject r = records.optJSONObject(i);
+                    if (r != null) {
+                        total += r.optLong("fileSizeBytes", 0);
+                    }
+                }
                 JSONObject data = new JSONObject();
                 data.put("downloadsDir", settingsService.getDownloadsDir());
-                data.put("records", new JSONArray());
-                data.put("totalSizeBytes", 0);
+                data.put("records", records);
+                data.put("totalSizeBytes", total);
                 return okData(data);
             }
             if (method.equals("GET") && path.equals("/api/jobs")) {
+                JSONArray jobs = new JSONArray();
+                for (JSONObject job : jobManager.listRecentJobs()) {
+                    jobs.put(job);
+                }
                 JSONObject out = new JSONObject();
                 out.put("success", true);
-                out.put("jobs", new JSONArray());
+                out.put("jobs", jobs);
                 return new ApiResponse(200, out.toString());
             }
             if (method.equals("GET") && path.startsWith("/api/status/")) {
-                return error(404, "Job not found");
+                String id = decode(path.substring("/api/status/".length()));
+                JSONObject job = jobManager.snapshot(id);
+                if (job == null) {
+                    return error(404, "Job not found");
+                }
+                JSONObject out = new JSONObject();
+                out.put("success", true);
+                out.put("job", job);
+                return new ApiResponse(200, out.toString());
+            }
+            if (method.equals("POST") && path.equals("/api/convert")) {
+                String url = body.optString("url", "");
+                if (url.isEmpty()) {
+                    return error(400, "Target URL is required");
+                }
+                ConversionService.ConvertOptions opts = new ConversionService.ConvertOptions();
+                opts.url = url;
+                opts.format = body.has("format") && !body.isNull("format")
+                        ? body.optString("format") : null;
+                opts.bitrate = body.has("bitrate") && !body.isNull("bitrate")
+                        ? body.optString("bitrate") : null;
+                opts.trimStart = body.has("trimStart") && !body.isNull("trimStart")
+                        ? body.optString("trimStart") : null;
+                opts.trimEnd = body.has("trimEnd") && !body.isNull("trimEnd")
+                        ? body.optString("trimEnd") : null;
+                if (body.has("volumeBoost") && !body.isNull("volumeBoost")) {
+                    Object rawVolume = body.opt("volumeBoost");
+                    if (rawVolume instanceof Number) {
+                        opts.volumeBoost = ((Number) rawVolume).intValue();
+                    } else {
+                        try {
+                            opts.volumeBoost = Integer.parseInt(String.valueOf(rawVolume).trim());
+                        } catch (Exception ignored) {
+                            opts.volumeBoost = 100;
+                        }
+                    }
+                }
+                opts.embedThumbnail = !body.has("embedThumbnail")
+                        || body.optBoolean("embedThumbnail", true);
+                try {
+                    JSONObject job = conversionService.startConversion(opts);
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("job", job);
+                    return new ApiResponse(200, out.toString());
+                } catch (IllegalArgumentException e) {
+                    return error(400, e.getMessage());
+                } catch (Exception e) {
+                    return error(400, e.getMessage() != null ? e.getMessage()
+                            : "Failed to start conversion job");
+                }
+            }
+            if (method.equals("POST") && path.startsWith("/api/cancel/")) {
+                String id = decode(path.substring("/api/cancel/".length()));
+                if (id.isEmpty()) {
+                    return error(400, "Job id is required");
+                }
+                JSONObject job = jobManager.snapshot(id);
+                if (job == null) {
+                    return error(404, "Job not found");
+                }
+                String status = job.optString("status", "");
+                if (status.equals("completed") || status.equals("error")) {
+                    JSONObject out = new JSONObject();
+                    out.put("success", true);
+                    out.put("job", job);
+                    return new ApiResponse(200, out.toString());
+                }
+                if (!conversionService.cancelConversion(id)) {
+                    return error(409, "Job cannot be cancelled");
+                }
+                JSONObject out = new JSONObject();
+                out.put("success", true);
+                out.put("job", jobManager.snapshot(id));
+                return new ApiResponse(200, out.toString());
+            }
+            if (method.equals("GET") && path.startsWith("/api/stream/")) {
+                String id = decode(path.substring("/api/stream/".length()));
+                String storedPath = resolveStoredPath(id);
+                if (storedPath == null
+                        || !SafFiles.storedExists(appContext, storedPath)) {
+                    return error(404, "Audio file not found or still processing");
+                }
+                return serveRange(storedPath, headers.getOrDefault("range", null));
+            }
+            if (method.equals("GET") && path.startsWith("/api/download/")) {
+                String id = decode(path.substring("/api/download/".length()));
+                String storedPath = resolveStoredPath(id);
+                if (storedPath == null
+                        || !SafFiles.storedExists(appContext, storedPath)) {
+                    return error(404, "Audio file not found");
+                }
+                String fileName = resolveFileName(id, storedPath);
+                try (java.io.InputStream in = SafFiles.openStored(appContext, storedPath)) {
+                    byte[] bytes = in.readAllBytes();
+                    java.util.Map<String, String> downloadHeaders = new java.util.LinkedHashMap<>();
+                    downloadHeaders.put("Content-Disposition",
+                            "attachment; filename=\"" + sanitizeHeaderValue(fileName) + "\"");
+                    return new ApiResponse(200, bytes, mimeForFile(fileName), downloadHeaders);
+                }
             }
             return error(404, "API endpoint not found");
         } catch (Exception e) {
             return error(500, e.getMessage() != null ? e.getMessage() : "Internal error");
         }
+    }
+
+    private String resolveStoredPath(String id) {
+        JSONObject job = jobManager.snapshot(id);
+        if (job != null && !job.optString("outputFilePath", "").isEmpty()) {
+            String path = job.optString("outputFilePath");
+            if (SafFiles.storedExists(appContext, path)) {
+                return path;
+            }
+        }
+        JSONObject record = libraryStore.findByJobId(id);
+        if (record != null && !record.optString("filePath", "").isEmpty()) {
+            String path = record.optString("filePath");
+            if (SafFiles.storedExists(appContext, path)) {
+                return path;
+            }
+        }
+        return null;
+    }
+
+    private String resolveFileName(String id, String storedPath) {
+        JSONObject job = jobManager.snapshot(id);
+        if (job != null && !job.optString("outputFileName", "").isEmpty()) {
+            return job.optString("outputFileName");
+        }
+        JSONObject record = libraryStore.findByJobId(id);
+        if (record != null && !record.optString("fileName", "").isEmpty()) {
+            return record.optString("fileName");
+        }
+        if (storedPath.startsWith("content://")) {
+            return "audio.mp3";
+        }
+        String name = new java.io.File(storedPath).getName();
+        return name == null || name.isEmpty() ? "audio.mp3" : name;
+    }
+
+    private ApiResponse serveRange(String storedPath, String rangeHeader) throws Exception {
+        long size = SafFiles.storedSize(appContext, storedPath);
+        if (size < 0) {
+            size = 0;
+        }
+        String mime = mimeForFile(storedPath);
+        if (rangeHeader == null || rangeHeader.trim().isEmpty()) {
+            try (java.io.InputStream in = SafFiles.openStored(appContext, storedPath)) {
+                byte[] bytes = in.readAllBytes();
+                java.util.Map<String, String> responseHeaders = new java.util.LinkedHashMap<>();
+                responseHeaders.put("Accept-Ranges", "bytes");
+                return new ApiResponse(200, bytes, mime, responseHeaders);
+            }
+        }
+        java.util.regex.Matcher match = java.util.regex.Pattern
+                .compile("^bytes=(\\d*)-(\\d*)$").matcher(rangeHeader.trim());
+        long start = Long.MIN_VALUE;
+        long end = size - 1;
+        if (match.matches()) {
+            String startPart = match.group(1);
+            String endPart = match.group(2);
+            if (startPart != null && !startPart.isEmpty()) {
+                start = Long.parseLong(startPart);
+                if (endPart != null && !endPart.isEmpty()) {
+                    end = Long.parseLong(endPart);
+                }
+            } else if (endPart != null && !endPart.isEmpty()) {
+                long suffix = Long.parseLong(endPart);
+                start = Math.max(0, size - suffix);
+            }
+        }
+        if (start == Long.MIN_VALUE || start < 0 || start >= Math.max(size, 1) || start > end || size == 0) {
+            java.util.Map<String, String> responseHeaders = new java.util.LinkedHashMap<>();
+            responseHeaders.put("Content-Range", "bytes */" + size);
+            responseHeaders.put("Accept-Ranges", "bytes");
+            return new ApiResponse(416, new byte[0], mime, responseHeaders);
+        }
+        end = Math.min(end, size - 1);
+        int length = (int) (end - start + 1);
+        byte[] slice = new byte[length];
+        try (java.io.InputStream in = SafFiles.openStored(appContext, storedPath)) {
+            long toSkip = start;
+            while (toSkip > 0) {
+                long skipped = in.skip(toSkip);
+                if (skipped <= 0) {
+                    if (in.read() == -1) {
+                        break;
+                    }
+                    skipped = 1;
+                }
+                toSkip -= skipped;
+            }
+            int offset = 0;
+            while (offset < length) {
+                int read = in.read(slice, offset, length - offset);
+                if (read < 0) {
+                    break;
+                }
+                offset += read;
+            }
+            if (offset < length) {
+                byte[] trimmed = new byte[offset];
+                System.arraycopy(slice, 0, trimmed, 0, offset);
+                slice = trimmed;
+            }
+        }
+        java.util.Map<String, String> responseHeaders = new java.util.LinkedHashMap<>();
+        responseHeaders.put("Content-Range", "bytes " + start + "-" + end + "/" + size);
+        responseHeaders.put("Accept-Ranges", "bytes");
+        return new ApiResponse(206, slice, mime, responseHeaders);
+    }
+
+    private String mimeForFile(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".mp3")) {
+            return "audio/mpeg";
+        }
+        if (lower.endsWith(".m4a")) {
+            return "audio/mp4";
+        }
+        if (lower.endsWith(".opus")) {
+            return "audio/ogg";
+        }
+        if (lower.endsWith(".flac")) {
+            return "audio/flac";
+        }
+        if (lower.endsWith(".wav")) {
+            return "audio/wav";
+        }
+        if (lower.endsWith(".webm")) {
+            return "audio/webm";
+        }
+        return "application/octet-stream";
+    }
+
+    private String sanitizeHeaderValue(String value) {
+        return value.replace("\"", "").replace("\r", "").replace("\n", "");
     }
 
     private JSONObject settingsPayload() throws Exception {

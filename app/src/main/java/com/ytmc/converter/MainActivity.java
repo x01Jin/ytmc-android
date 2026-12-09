@@ -82,6 +82,12 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4302);
+        }
         // Android 15 edge-to-edge is opted out in the manifest
         // (windowOptOutEdgeToEdgeEnforcement), so the platform reserves
         // the status and navigation bars and content starts below them
@@ -95,8 +101,14 @@ public class MainActivity extends Activity {
         CookieService cookieService = new CookieService(dataDir);
         MetadataService metadataService = new MetadataService(cookieService, () -> ytDlpReady);
         YouTubeService youTubeService = new YouTubeService(cookieService, () -> ytDlpReady);
-        ApiRouter apiRouter = new ApiRouter(settingsService, historyStore, cookieService,
-                metadataService, youTubeService, new TagFetcherService());
+        JobManager jobManager = new JobManager();
+        LibraryStore libraryStore = new LibraryStore(dataDir);
+        ConversionService conversionService = new ConversionService(
+                getApplicationContext(), jobManager, settingsService, historyStore,
+                libraryStore, cookieService, metadataService);
+        ApiRouter apiRouter = new ApiRouter(this, settingsService, historyStore, cookieService,
+                metadataService, youTubeService, new TagFetcherService(),
+                jobManager, conversionService, libraryStore);
         server = new LocalServer(this, this::buildHealthJson, apiRouter, () -> loopbackToken);
         try {
             int port = server.start();

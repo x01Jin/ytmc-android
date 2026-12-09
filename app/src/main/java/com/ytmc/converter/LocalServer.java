@@ -136,7 +136,11 @@ public class LocalServer {
                 }
                 Map<String, String> query = ApiRouter.parseQuery(rawQuery);
                 ApiRouter.ApiResponse response = router.dispatch(method, path, query, headers, body);
-                writeJson(out, response.status, response.body);
+                if (response.bodyBytes != null) {
+                    writeBinary(out, response);
+                } else {
+                    writeJson(out, response.status, response.body);
+                }
                 return;
             }
             if (!method.equals("GET")) {
@@ -256,6 +260,25 @@ public class LocalServer {
             return "image/x-icon";
         }
         return "application/octet-stream";
+    }
+
+    private void writeBinary(OutputStream out, ApiRouter.ApiResponse response) throws IOException {
+        StringBuilder head = new StringBuilder();
+        head.append("HTTP/1.1 ").append(response.status).append(' ').append(reasonFor(response.status)).append("\r\n");
+        head.append("Content-Type: ").append(response.contentType == null
+                ? "application/octet-stream" : response.contentType).append("\r\n");
+        if (response.headers != null) {
+            for (java.util.Map.Entry<String, String> header : response.headers.entrySet()) {
+                head.append(header.getKey()).append(": ").append(header.getValue()).append("\r\n");
+            }
+        }
+        head.append("Content-Length: ").append(response.bodyBytes.length).append("\r\n");
+        head.append("Cache-Control: no-store\r\n");
+        head.append("Connection: close\r\n");
+        head.append("\r\n");
+        out.write(head.toString().getBytes(StandardCharsets.UTF_8));
+        out.write(response.bodyBytes);
+        out.flush();
     }
 
     private void writeJson(OutputStream out, int status, String json) throws IOException {

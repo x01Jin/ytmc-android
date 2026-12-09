@@ -4,21 +4,16 @@
 
 <h1 align="center">YT Music Converter for Android</h1>
 
-<p align="center">
-  <strong>Convert YouTube to music, entirely on your phone. No server, no PC, no account.</strong><br/>
-  MP3, M4A, Opus, FLAC and WAV with trimming, tagging, artwork and a real library, in one standalone app.
-</p>
+<p align="center">Android app that converts YouTube videos to audio files on the phone. It needs no computer and no server.</p>
 
 <p align="center">
   <a href="https://github.com/x01Jin/ytmc-android/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/x01Jin/ytmc-android/actions/workflows/ci.yml/badge.svg" /></a>
   <a href="https://github.com/x01Jin/ytmc-android/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/x01Jin/ytmc-android" /></a>
-  <img alt="Platform Android" src="https://img.shields.io/badge/platform-Android%208%2B-green" />
-  <img alt="No server" src="https://img.shields.io/badge/server-none-blue" />
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue" /></a>
+  <img alt="Minimum Android 8" src="https://img.shields.io/badge/Android-8%2B-green" />
 </p>
 
-This is the standalone Android version of the desktop YouTube to Music Converter. Everything runs inside the app process on the phone: a small built-in server on the loopback address serves both the interface and the API, downloads run through a foreground service so conversions survive backgrounding and screen lock, and finished tracks land in a folder you pick yourself with the Android folder picker.
-
-## Screenshots
+The desktop original lives in a separate repository and served as the behavior reference for this port. Routes, response envelopes and user-facing messages were ported from it where Android allows. Where Android differs, the code comments say so.
 
 <table>
   <tr>
@@ -31,16 +26,14 @@ This is the standalone Android version of the desktop YouTube to Music Converter
 
 ## Features
 
-- Paste a link or video ID, inspect it, and convert with your choice of MP3, M4A, Opus, FLAC or WAV, bitrate, volume gain, trim range and embedded cover art
-- Search YouTube inside the app and convert any result in two taps
-- Real download progress with cancel support, running in a foreground service with a wake lock
-- Library that indexes the audio already in your picked folder, reads each file's tags and embedded artwork, and shows counts and total size
-- Full-screen editor per track: trim with a preview player and live selection readout, apply tags from iTunes, Deezer and MusicBrainz matches (or your own values and cover image) with automatic file renaming, and advanced edits for format, bitrate, gain, title and artist
-- Playback preview, history, and per-file operations: open, delete, trim, retag
-- YouTube session cookies when a track needs them: import, auto-fetch a guest session, or test the current session from Settings
-- Pick any folder on the phone with the system picker (SD card or internal storage). The Settings screen always shows which folder is active; changing it never moves already finished files
-- Automatic yt-dlp engine updates inside the app, throttled to once a day
-- App update detection: the app checks GitHub releases on launch (throttled) and on demand in Settings, notifies you when a new version exists, and downloads the APK through the Android download manager so the system installer takes over
+- Convert a pasted link or video ID to MP3, M4A, Opus, FLAC or WAV, with bitrate, volume gain, trim range and embedded cover options. Search results from inside the app convert the same way.
+- Downloads run in a foreground service and report progress. Cancel works. The screen can lock and the work continues.
+- The library indexes audio files already present in the picked folder, reads tags and embedded artwork with ffprobe, and shows file count and total size.
+- Per-track editor: trim with preview playback and a live readout of the selected range; apply tags and cover art from iTunes, Deezer or MusicBrainz matches or by hand, with automatic renaming; or change format, bitrate, gain, title and artist in the advanced pane.
+- Preview playback, playback-only streaming for finished jobs, history, and cookie import, guest-session auto-fetch and session testing for tracks that need a YouTube session.
+- Output folder chosen with the Android folder picker. Settings shows which folder is active. Nothing is typed by hand on Android.
+- Settings checks GitHub releases for app updates (on launch, throttled to once a day, and on demand). Downloads go through the Android download manager into Downloads; tapping the completion notification opens the installer.
+- The bundled yt-dlp core updates itself in the background, also throttled to once a day because GitHub rate-limits unauthenticated API calls per network.
 
 ## Install
 
@@ -49,64 +42,64 @@ This is the standalone Android version of the desktop YouTube to Music Converter
 3. Open the app, go to Settings, and choose the folder finished tracks should save to.
 4. Paste a YouTube link on the Convert tab and tap Inspect.
 
-In-app updates (Settings, App Updates) download future releases into your Downloads folder; tap the completion notification to install. Note on signing: current tester releases are signed with a CI-generated key. Android only updates an installed app in place when the signing key stays the same, so the first release signed with the project's permanent keystore will require one clean reinstall (your music files in the picked folder are not touched). The permanent keystore setup is documented in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Signing note, stated plainly: releases so far are signed with a key generated inside CI. Android only updates an installed app in place when the signing key does not change, so the first release signed with the permanent keystore will need one uninstall and reinstall. Music files in the picked folder are not touched by uninstalling; app settings are. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) section 5 has the keystore steps.
 
 ## Build from source
 
-Prerequisites: JDK 21, Android SDK platform 35 with build-tools 35.0.0, and Node 22.
+Prerequisites: JDK 21, Android SDK platform 35 with build-tools 35.0.0, Node 22.
+
+Git Bash, WSL, macOS or Linux:
 
 ```bash
 git clone https://github.com/x01Jin/ytmc-android.git
 cd ytmc-android
-
-# Web interface into Android assets (Git Bash, WSL, macOS or Linux)
 bash scripts/build-webui.sh
-
-# Debug APK (on Windows use gradlew.bat)
 ./gradlew :app:assembleDebug
 ```
 
-On Windows without Git Bash, the webui steps from the script are: run `npm ci` and `npm run build` inside `webui/`, then copy `webui/dist` to `app/src/main/assets/www/`.
+Windows without Git Bash: in `webui/` run `npm ci` and `npm run build`, copy `webui/dist` to `app/src/main/assets/www/`, then run `gradlew.bat :app:assembleDebug` from the repo root.
 
-Quality gates (these are blocking in CI):
+Gates, all blocking in CI:
 
 ```bash
-./gradlew :app:testDebugUnitTest   # unit tests for URL parsing, update versions, folder rules
-./gradlew :app:lintDebug           # lint errors fail the build
+./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
+./gradlew :app:assembleDebug
 ```
 
-For wireless debugging against a physical phone, toolchain paths on the development machine, and signing secrets, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Wireless adb setup, release signing and workflow details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## How it works
 
-- The WebView frontend and the embedded API share one origin on `127.0.0.1` with a random per-process port. Mutating API calls require a per-process loopback token, mirroring the desktop app's security shape. Cleartext is permitted to the loopback host only.
-- yt-dlp (Android library build, updated in-app) resolves and downloads the native audio stream. There is no ffmpeg executable for yt-dlp postprocessors on Android, so FFmpegKit handles transcoding, trimming, gain, tagging and probing instead.
-- Output goes to your picked folder through the Storage Access Framework, or to app-private storage when no folder is picked. File operations on picked folders use the persisted permission grant, no broad storage permission is needed.
-- Conversions run in a foreground service of type media-processing with a partial wake lock, and progress is pollable exactly like the desktop contract.
-- The desktop app in the sibling `ytmc` project remains the behavior reference. Routes, envelopes and messages were ported faithfully, with documented Android divergences where the platform differs (for example, reveal opens the file with Android intents instead of a desktop file explorer).
+`MainActivity` hosts a WebView and starts a small HTTP server on `127.0.0.1` with a random port. The same server serves the frontend assets and the `/api` routes, so the app has one origin and no external dependency. Mutating calls need the per-process `x-loopback-token` header. The network security config permits cleartext to `127.0.0.1` only.
 
-## CI, releases and updates
+yt-dlp resolves the video and downloads the native audio stream. FFmpegKit then does the work yt-dlp postprocessors would do on a desktop: transcode, trim, gain, tag embedding and probing. Output goes through the Storage Access Framework to the picked folder, or to app-private storage when no folder is picked. No broad storage permission is declared.
 
-- CI (`.github/workflows/ci.yml`): web build, debug APK, blocking unit tests and lint on every push to main and pull request; lint and test reports kept as artifacts.
-- Release (`.github/workflows/release.yml`): pushing a tag such as `v0.2.0` builds a signed release APK named with the version, attaches a SHA-256 checksum, and publishes a GitHub Release with generated notes. Version name comes from the tag; version code is derived monotonically from it.
-- Dependabot opens weekly update pull requests for GitHub Actions, npm and Gradle dependencies. Green checks mean the build passes; merging production-affecting majors (Android Gradle Plugin, Kotlin runtime) still deserves a quick phone smoke test.
-- The app's own update check reads the latest GitHub release (throttled to once a day because the unauthenticated API is rate-limited per network).
+## Releases and automation
+
+Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`: web build, signed release APK, SHA-256 file, GitHub Release with generated notes. Version name comes from the tag. Version code is major times 1000000 plus minor times 1000 plus patch, so codes increase with every tag.
+
+`.github/workflows/ci.yml` builds, tests and lints on pushes to main and on pull requests. Lint errors and test failures fail the build. Warnings do not.
+
+Dependabot opens one pull request per outdated dependency on a weekly schedule for GitHub Actions, npm and Gradle. Green CI on those pull requests proves the build, not device behavior. Merge them one at a time and smoke-test on a phone, especially Kotlin runtime and Android Gradle Plugin majors. CodeQL scans Java and TypeScript weekly and on pushes to main; see `.github/workflows/codeql.yml`.
+
+`main` is protected: force pushes and deletion are disallowed, and the CI build check is required for merges.
 
 ## Repository layout
 
-| Path | What it is |
+| Path | Contents |
 | --- | --- |
-| `app/` | Android app: Java services, embedded loopback server, foreground conversion service, launcher icon |
-| `webui/` | React and TypeScript frontend served inside the WebView (mobile-first, desktop layout preserved) |
-| `spikes/` | Phase 1 proof-of-concept apps (yt-dlp, ffmpeg, strict extraction verdicts) |
-| `scripts/` | Local build helpers (`build-webui.sh`, `local-ci.sh`) |
-| `docs/` | Development setup, signing and workflow documentation, plus README screenshots |
-| `.github/` | CI, release and Dependabot configuration |
+| `app/` | Android app. Java services, embedded server, conversion foreground service, launcher icon |
+| `webui/` | React and TypeScript frontend. Mobile layout first, desktop reflow at the `sm` breakpoint |
+| `spikes/` | Phase 1 proof apps for yt-dlp, ffmpeg and strict extraction, kept as records |
+| `scripts/` | `build-webui.sh`, `local-ci.sh` |
+| `docs/` | Development documentation and the screenshots used above |
+| `.github/` | CI, release, CodeQL, Dependabot and templates |
 
-## Status
+## Current state
 
-Current release: see the badge above. The app is in active tester development: core conversion, library editing and update detection are verified daily on a physical phone, while the permanent signing keystore, broader automated tests, and two pending major dependency migrations (Android Gradle Plugin and lucide-react) are tracked in the open pull requests and the development doc.
+Version 0.1.0 is a tester build. Conversion, library editing and update detection were exercised on one physical phone (TECNO LI9, Android 15) during development. Automated coverage today is 17 unit tests over URL parsing, version comparison and folder validation, plus lint. There are no instrumented UI tests yet. Two Dependabot majors are open and red by design, Android Gradle Plugin 9.5.3 and lucide-react 1.88, pending migration work. The permanent signing keystore is not set up yet; see the signing note under Install.
 
 ## License
 
-No license file yet; all rights reserved by the author until one is added.
+MIT for this project's own code. See [LICENSE](LICENSE). Third-party components keep their own licenses.

@@ -150,7 +150,7 @@ export function TrimPane() {
   const previewSrc = `${previewBase}${previewBase.includes('?') ? '&' : '?'}v=${mediaNonce}`;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <audio
         ref={audioRef}
         key={`${record.jobId}:${mediaNonce}`}
@@ -169,13 +169,13 @@ export function TrimPane() {
         aria-label={`Preview ${record.title}`}
       />
 
-      <div className="flex items-center gap-3 border-2 border-px-line bg-px-panel-2 p-2">
+      <div className="flex items-center gap-3 border-2 border-px-line bg-px-panel-2 p-1.5">
         <button
           type="button"
           onClick={togglePlay}
           aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
           aria-pressed={isPlaying}
-          className="px-btn flex h-12 w-12 shrink-0 items-center justify-center !p-0"
+          className="px-btn flex h-11 w-11 shrink-0 items-center justify-center !p-0"
         >
           {isPlaying ? (
             <Pause className="h-5 w-5" aria-hidden="true" />
@@ -202,7 +202,7 @@ export function TrimPane() {
         </span>
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         <div>
           <label
             htmlFor={`trim-start-${record.jobId}`}

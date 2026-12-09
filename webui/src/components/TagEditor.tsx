@@ -332,7 +332,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
     tags.title.trim().length >= 2 ? buildGoogleTagSearch(tags.title, tags.artist) : null;
 
   return (
-    <div className="min-w-0 space-y-3 text-px-text">
+    <div className="min-w-0 space-y-2 text-px-text">
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <label htmlFor="tag-track-name" className="text-xs font-semibold text-px-text">
@@ -647,10 +647,10 @@ export const TagEditor: React.FC<TagEditorProps> = ({
               title="Preview cover art"
               className="shrink-0 cursor-zoom-in border border-px-line transition-colors hover:border-px-acc"
             >
-              <TrackArtwork src={artSrc} className="block h-20 w-20 bg-px-bg object-cover" />
+              <TrackArtwork src={artSrc} className="block h-16 w-16 bg-px-bg object-cover" />
             </button>
           ) : (
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center border border-dashed border-px-line bg-px-bg text-px-dim">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center border border-dashed border-px-line bg-px-bg text-px-dim">
               <ImageIcon className="h-6 w-6" />
             </div>
           )}

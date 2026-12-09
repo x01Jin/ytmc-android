@@ -261,7 +261,7 @@ export function LibraryRoute() {
             const isPlaying = playingId === record.jobId;
             return (
               <div key={record.jobId} className="px-row min-w-0">
-                <div className="flex min-w-0 flex-col gap-2 p-3 sm:flex-row sm:items-center sm:gap-2 sm:p-2">
+                <div className="flex min-w-0 flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:gap-2 sm:p-2">
                   <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-2">
                     <button
                       type="button"
@@ -272,7 +272,7 @@ export function LibraryRoute() {
                     >
                       <TrackArtwork
                         src={record.thumbnail}
-                        className="px-pixelated block h-14 w-14 bg-px-bg object-cover sm:h-10 sm:w-10"
+                        className="px-pixelated block h-12 w-12 bg-px-bg object-cover sm:h-10 sm:w-10"
                       />
                     </button>
                     <div className="min-w-0 flex-1">
@@ -409,7 +409,7 @@ export function LibraryRoute() {
       {editingRecord && (
         <div
           id={`library-edit-${editingRecord.jobId}`}
-          className="shrink-0 max-sm:fixed max-sm:inset-0 max-sm:z-50 max-sm:overflow-y-auto max-sm:bg-px-bg max-sm:p-2 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[45%] sm:overflow-y-auto"
+          className="shrink-0 max-sm:fixed max-sm:inset-0 max-sm:z-50 max-sm:overflow-y-auto max-sm:bg-px-bg max-sm:px-2 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:pt-[max(0.85rem,env(safe-area-inset-top))] sm:max-h-[45%] sm:overflow-y-auto"
         >
           <Suspense fallback={null}>
             <LibraryEditPanel

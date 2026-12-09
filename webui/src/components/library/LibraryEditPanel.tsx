@@ -120,27 +120,25 @@ export function LibraryEditPanel({
 
   return (
     <EditPanelContext value={{ record, tab, baseId, onEdited }}>
-      <div className="min-w-0 space-y-3 border-t-2 border-px-line bg-px-bg p-3 sm:p-2">
-        {onClose && (
-          <div className="sm:hidden">
+      <div className="min-w-0 space-y-2 border-t-2 border-px-line bg-px-bg p-2.5 sm:p-2">
+        <div className="flex items-center gap-2.5">
+          {onClose && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Back to library"
-              className="px-btn flex min-h-11 items-center gap-1.5 !px-3 text-sm"
+              className="px-btn flex min-h-11 shrink-0 items-center gap-1.5 !px-3 text-sm sm:hidden"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Library</span>
             </button>
-          </div>
-        )}
-        <div className="flex items-center gap-3">
+          )}
           <TrackArtwork
             src={record.thumbnail}
-            className="h-12 w-12 shrink-0 border-2 border-px-line bg-px-bg object-cover"
+            className="h-10 w-10 shrink-0 border-2 border-px-line bg-px-bg object-cover"
           />
-          <div className="min-w-0">
-            <p className="line-clamp-2 break-words text-sm font-semibold leading-snug">
+          <div className="min-w-0 flex-1">
+            <p className="line-clamp-1 break-words text-sm font-semibold leading-snug">
               {record.title}
             </p>
             <p className="px-tabular mt-0.5 truncate text-xs text-px-dim">

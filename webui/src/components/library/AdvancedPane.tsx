@@ -65,7 +65,7 @@ export function AdvancedPane() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div>
         <span className="mb-2 block text-xs font-semibold text-px-text">
           File Extension and Codec

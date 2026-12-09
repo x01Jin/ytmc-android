@@ -19,14 +19,18 @@ import kotlin.Unit;
 import kotlin.jvm.functions.Function3;
 
 /**
- * Spike 1 test harness. Uses only calls documented in the
- * io.github.junkfood02.youtubedl-android README and its sample app:
+ * Spike 1 test harness, iteration 2.
+ * Uses only calls documented in the io.github.junkfood02.youtubedl-android
+ * README and its sample app:
  *   YoutubeDL.getInstance().init(context)
+ *   YoutubeDL.getInstance().versionName(context)
+ *   YoutubeDL.getInstance().updateYoutubeDL(context, UpdateChannel._STABLE)
  *   YoutubeDL.getInstance().getInfo(url) -> title via getTitle()
  *   YoutubeDL.getInstance().execute(request, processId, callback)
  *   response.getOut()
- * Pass evidence: EXTRACT_OK line with a real video title, and DOWNLOAD_OK
- * with a non-empty audio file listed under the spike output folder.
+ * Iteration 1 on TECNO LI9: bundled yt-dlp 2025.11.12 downloaded nothing,
+ * YouTube returned HTTP 403 with SABR streaming enforcement. Iteration 2
+ * adds the in-app core update (Test 0) before extract and download.
  */
 public class MainActivity extends Activity {
 
@@ -68,6 +72,11 @@ public class MainActivity extends Activity {
         urlInput.setSingleLine(false);
         root.addView(urlInput);
 
+        Button updateButton = new Button(this);
+        updateButton.setText("Test 0: Update yt-dlp core (stable)");
+        updateButton.setOnClickListener(v -> runUpdateTest());
+        root.addView(updateButton);
+
         Button extractButton = new Button(this);
         extractButton.setText("Test 1: Extract info");
         extractButton.setOnClickListener(v -> runExtractTest());
@@ -97,9 +106,30 @@ public class MainActivity extends Activity {
                 YoutubeDL.getInstance().init(MainActivity.this);
                 ytDlpReady = true;
                 log("INIT_OK: YoutubeDL.getInstance().init completed");
+                log("VERSION: " + YoutubeDL.getInstance().versionName(MainActivity.this));
             } catch (Exception e) {
                 log("INIT_FAIL: " + e);
                 Log.e(TAG, "init failed", e);
+            }
+        }).start();
+    }
+
+    private void runUpdateTest() {
+        if (!ytDlpReady) {
+            log("NOT_READY: init not finished yet, wait a moment and retry");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                log("UPDATE_START: version before=" + YoutubeDL.getInstance().versionName(MainActivity.this));
+                var status = YoutubeDL.getInstance().updateYoutubeDL(
+                        MainActivity.this, YoutubeDL.UpdateChannel._STABLE);
+                log("UPDATE_RESULT: status=" + status
+                        + " version after=" + YoutubeDL.getInstance().versionName(MainActivity.this));
+                log("UPDATE_OK: now rerun Test 1 and Test 2");
+            } catch (Exception e) {
+                log("UPDATE_FAIL: " + e);
+                Log.e(TAG, "update failed", e);
             }
         }).start();
     }

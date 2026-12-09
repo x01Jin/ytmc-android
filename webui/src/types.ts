@@ -127,6 +127,8 @@ export interface AppSettings {
   downloadsDir: string;
   defaultDownloadsDir?: string;
   isCustom?: boolean;
+  folderFileCount?: number;
+  folderSizeBytes?: number;
 }
 
 export interface LibraryRecord {

@@ -24,6 +24,7 @@ import {
 } from './store/appStore';
 import { ApiClient } from './services/apiClient';
 import { formatFileSize } from './utils/format';
+import { friendlyFolderName } from './utils/folder';
 
 const YouTubeRoute = lazy(() =>
   import('./routes/YouTube').then(m => ({ default: m.YouTubeRoute }))
@@ -79,8 +80,9 @@ function ShellChrome() {
     };
   }, []);
 
-  const folderLabel =
-    settingsState.settings?.downloadsDir ?? libraryState.library?.downloadsDir ?? 'Library folder…';
+  const folderLabel = friendlyFolderName(
+    settingsState.settings?.downloadsDir ?? libraryState.library?.downloadsDir
+  );
   const fileCount = libraryState.library ? libraryState.library.records.length : null;
   const totalSize = libraryState.library
     ? formatFileSize(libraryState.library.totalSizeBytes)

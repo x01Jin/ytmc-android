@@ -639,6 +639,16 @@ public class ApiRouter {
         out.put("downloadsDir", downloadsDir);
         out.put("defaultDownloadsDir", defaultDir);
         out.put("isCustom", !normalizePath(downloadsDir).equals(normalizePath(defaultDir)));
+        JSONArray records = libraryStore.list();
+        long totalBytes = 0;
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject record = records.optJSONObject(i);
+            if (record != null) {
+                totalBytes += record.optLong("fileSizeBytes", 0);
+            }
+        }
+        out.put("folderFileCount", records.length());
+        out.put("folderSizeBytes", totalBytes);
         return out;
     }
 

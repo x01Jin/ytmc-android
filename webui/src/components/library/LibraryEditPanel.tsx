@@ -96,7 +96,7 @@ function EditTabs({
             tabIndex={selected ? 0 : -1}
             onClick={() => onTabChange(t.id)}
             onKeyDown={e => handleKeyDown(e, i)}
-            className={`px-btn flex min-h-11 flex-1 items-center justify-center gap-1.5 !border-0 !py-1.5 text-xs sm:min-h-0 sm:flex-none ${
+            className={`px-btn flex flex-1 items-center justify-center gap-1 !border-0 !py-1.5 text-xs sm:flex-none sm:gap-1.5 ${
               selected ? '!bg-px-acc !text-[#0b0b12]' : ''
             }`}
           >
@@ -120,14 +120,15 @@ export function LibraryEditPanel({
 
   return (
     <EditPanelContext value={{ record, tab, baseId, onEdited }}>
-      <div className="min-w-0 space-y-2 border-t-2 border-px-line bg-px-bg p-2.5 sm:p-2">
+      <div className="min-w-0 border-t-2 border-px-line bg-px-bg">
+        <div className="sticky top-0 z-10 space-y-2 bg-px-bg p-2.5 pb-2 pt-[max(0.85rem,env(safe-area-inset-top))] sm:p-2 sm:pt-2">
         <div className="flex items-center gap-2.5">
           {onClose && (
             <button
               type="button"
               onClick={onClose}
               aria-label="Back to library"
-              className="px-btn flex min-h-11 shrink-0 items-center gap-1.5 !px-3 text-sm sm:hidden"
+              className="px-btn flex h-9 shrink-0 items-center gap-1 !px-2.5 text-xs sm:hidden"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Library</span>
@@ -148,7 +149,8 @@ export function LibraryEditPanel({
           </div>
         </div>
         <EditTabs tab={tab} onTabChange={setTab} baseId={baseId} />
-        <div className="pt-3">
+        </div>
+        <div className="space-y-2 px-2.5 pb-2.5 pt-1 sm:px-2 sm:pb-2">
           <div
             role="tabpanel"
             id={`${baseId}-panel-trim`}

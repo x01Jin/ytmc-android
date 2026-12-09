@@ -30,7 +30,7 @@ body {
 
 @media (max-width: 639px) {
   .px-btn {
-    min-height: 44px;
+    min-height: 36px;
   }
   .px-input,
   .px-select {
@@ -286,26 +286,14 @@ h3 {
   }
 }
 
+/* Floating (hidden) scrollbars: never consume layout width, so scroll
+   containers never shift or look uneven when a bar would appear. */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-px-line) transparent;
+  scrollbar-width: none;
 }
 
 *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-  background: var(--color-px-line);
-  border: 2px solid var(--color-px-bg);
-  border-radius: 2px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: var(--color-px-acc);
+  width: 0;
+  height: 0;
+  display: none;
 }

@@ -341,7 +341,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
           <button
             type="button"
             onClick={handleResetToDefaults}
-            className="px-btn flex min-h-11 shrink-0 items-center gap-1.5 !px-2.5 text-xs"
+            className="flex h-8 shrink-0 items-center gap-1 px-2 text-xs text-px-dim hover:text-px-text"
             title="Reset to initial video information"
           >
             <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -359,10 +359,10 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             value={tags.title}
             onChange={e => handleNameInputChange(e.target.value)}
             placeholder="Type song title (e.g. Never Gonna Give You Up)..."
-            className="px-input h-11 min-w-0 flex-1 text-base sm:text-sm"
+            className="px-input h-10 min-w-0 flex-1 text-sm"
           />
           {isSearching ? (
-            <span className="flex min-h-11 shrink-0 items-center gap-1.5 border-2 border-px-line bg-px-panel-2 px-3 text-xs text-px-acc">
+            <span className="flex h-10 shrink-0 items-center gap-1.5 border-2 border-px-line bg-px-panel-2 px-3 text-xs text-px-acc">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               <span>Detecting</span>
             </span>
@@ -370,7 +370,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             <button
               type="button"
               onClick={() => performSearch(tags.title, selectedSource)}
-              className="px-btn flex min-h-11 shrink-0 items-center gap-1.5 !px-4 text-sm"
+              className="px-btn flex h-10 shrink-0 items-center gap-1.5 !px-3 text-xs"
               title="Search tag matches"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
@@ -381,33 +381,34 @@ export const TagEditor: React.FC<TagEditorProps> = ({
       </div>
 
       <div className="space-y-2 border border-px-line bg-px-bg p-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-xs font-medium text-px-text">
             <Sparkles className="h-3.5 w-3.5 text-px-warn" />
-            <span>Matching Tags Detected</span>
+            <span>Matching Tags</span>
             {candidates.length > 0 && (
               <span className="border border-px-line bg-px-panel-2 px-1.5 py-0.5 text-[10px] text-px-dim">
                 {candidates.length} found
               </span>
             )}
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-px-dim">Source:</span>
-            {(['all', 'itunes', 'deezer', 'musicbrainz'] as TagSource[]).map(src => (
-              <button
-                key={src}
-                type="button"
-                onClick={() => handleSourceChange(src)}
-                className={`min-h-11 border px-3 capitalize transition-colors ${
-                  selectedSource === src
-                    ? 'border-transparent bg-px-acc text-xs font-bold text-[#0b0b12]'
-                    : 'border-px-line bg-px-panel-2 text-xs font-semibold text-px-dim hover:border-px-acc hover:text-px-text'
-                }`}
-              >
-                {src === 'musicbrainz' ? 'MusicBrainz' : src}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-[11px] text-px-dim">Source</span>
+            <div className="grid flex-1 grid-cols-4 gap-1.5">
+              {(['all', 'itunes', 'deezer', 'musicbrainz'] as TagSource[]).map(src => (
+                <button
+                  key={src}
+                  type="button"
+                  onClick={() => handleSourceChange(src)}
+                  className={`flex h-8 items-center justify-center border px-1 capitalize transition-colors ${
+                    selectedSource === src
+                      ? 'border-transparent bg-px-acc text-[11px] font-bold text-[#0b0b12]'
+                      : 'border-px-line bg-px-panel-2 text-[11px] font-semibold text-px-dim hover:border-px-acc hover:text-px-text'
+                  }`}
+                >
+                  {src === 'musicbrainz' ? 'MusicBrainz' : src}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -426,7 +427,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             className="group flex items-start gap-2 border border-px-line bg-px-panel p-2 transition-colors hover:border-px-acc hover:bg-px-panel-2"
             title="Open a Google search for this song's tags and album art"
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-px-line bg-px-panel-2 text-px-acc">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-px-line bg-px-panel-2 text-px-acc">
               <Search className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
@@ -439,7 +440,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
                 </span>
               </div>
               <p className="line-clamp-2 break-words text-[11px] text-px-dim">{googleSearch.query}</p>
-              <p className="mt-1 inline-flex items-center gap-1 text-[10px] text-px-acc">
+              <p className="mt-0.5 inline-flex items-center gap-1 py-1 text-[11px] text-px-acc">
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 Opens in your browser
               </p>
@@ -453,7 +454,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             <span>Scanning all music sources for "{tags.title}"...</span>
           </div>
         ) : candidates.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 gap-2 sm:max-h-52 sm:grid-cols-2 sm:overflow-y-auto sm:pr-1">
             {candidates.map(c => (
               <div
                 key={c.id}
@@ -514,7 +515,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
                         event.stopPropagation();
                         handleApplyCandidateCover(c);
                       }}
-                      className="mt-2 inline-flex min-h-11 items-center gap-1.5 border border-px-line bg-px-panel-2 px-2.5 text-xs text-px-acc hover:border-px-acc hover:text-px-text"
+                      className="mt-1.5 inline-flex h-8 items-center gap-1.5 border border-px-line bg-px-panel-2 px-2.5 text-[11px] text-px-acc hover:border-px-acc hover:text-px-text"
                     >
                       <ImageIcon className="h-3 w-3" />
                       Use cover only
@@ -544,7 +545,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             value={tags.artist}
             onChange={e => handleArtistInputChange(e.target.value)}
             placeholder="Artist name..."
-            className="px-input h-11 w-full text-base sm:text-xs"
+            className="px-input h-10 w-full text-sm"
           />
         </div>
 
@@ -558,7 +559,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             value={tags.album}
             onChange={e => handleFieldChange('album', e.target.value)}
             placeholder="Album title..."
-            className="px-input h-11 w-full text-base sm:text-xs"
+            className="px-input h-10 w-full text-sm"
           />
         </div>
 
@@ -572,7 +573,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             value={tags.year || ''}
             onChange={e => handleFieldChange('year', e.target.value)}
             placeholder="e.g. 1987, 2024"
-            className="px-input h-11 w-full text-base sm:text-xs"
+            className="px-input h-10 w-full text-sm"
           />
         </div>
 
@@ -586,7 +587,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             value={tags.genre || ''}
             onChange={e => handleFieldChange('genre', e.target.value)}
             placeholder="e.g. Pop, Synthwave, Rock"
-            className="px-input h-11 w-full text-base sm:text-xs"
+            className="px-input h-10 w-full text-sm"
           />
         </div>
 
@@ -600,7 +601,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             value={tags.trackNumber || ''}
             onChange={e => handleFieldChange('trackNumber', e.target.value)}
             placeholder="e.g. 1 or 1/12"
-            className="px-input h-11 w-full text-base sm:text-xs"
+            className="px-input h-10 w-full text-sm"
           />
         </div>
 
@@ -614,7 +615,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             value={tags.albumArtist || ''}
             onChange={e => handleFieldChange('albumArtist', e.target.value)}
             placeholder="Defaults to Artist..."
-            className="px-input h-11 w-full text-base sm:text-xs"
+            className="px-input h-10 w-full text-sm"
           />
         </div>
       </div>
@@ -626,7 +627,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             <button
               type="button"
               onClick={handleRemoveCover}
-              className="px-btn flex min-h-11 items-center gap-1.5 !border-px-err !px-2.5 text-xs hover:!text-px-text"
+              className="px-btn flex h-8 items-center gap-1 !border-px-err !px-2 text-[11px] hover:!text-px-text"
             >
               <Trash2 className="w-3 h-3" /> Remove Cover
             </button>
@@ -689,7 +690,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             <button
               type="button"
               onClick={() => coverInputRef.current?.click()}
-              className="px-btn flex min-h-11 items-center gap-1.5 !px-3 text-xs"
+              className="px-btn flex h-9 items-center gap-1.5 !px-2.5 text-[11px]"
             >
               <ImageIcon className="h-3.5 w-3.5" />
               Choose picture locally
@@ -699,7 +700,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
               value={tags.coverUrl || ''}
               onChange={e => handleFieldChange('coverUrl', e.target.value)}
               placeholder="Cover Art URL (paste image link or use autotagger above)..."
-              className="px-input h-11 w-full text-base sm:text-xs"
+              className="px-input h-10 w-full text-sm"
             />
             {coverError && (
               <p role="alert" className="text-[11px] text-red-400">
@@ -725,7 +726,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
                       setTags(updated);
                       onChange(updated);
                     }}
-                    className="px-btn flex min-h-11 items-center !px-2.5 text-xs hover:!text-px-text"
+                    className="flex h-8 items-center px-1 text-[11px] text-px-dim underline hover:text-px-text"
                   >
                     Use original YouTube thumbnail
                   </button>
@@ -737,12 +738,12 @@ export const TagEditor: React.FC<TagEditorProps> = ({
       </div>
 
       <div className="flex flex-col gap-3 border-t border-px-line pt-3 sm:flex-row sm:items-center sm:justify-between">
-        <label className="flex min-h-11 flex-1 cursor-pointer select-none items-center gap-2.5 text-sm text-px-text">
+        <label className="flex flex-1 cursor-pointer select-none items-center gap-2 text-xs text-px-text">
           <input
             type="checkbox"
             checked={tags.cleanDescription !== false}
             onChange={e => handleFieldChange('cleanDescription', e.target.checked)}
-            className="h-5 w-5 shrink-0 accent-[#7c5cff]"
+            className="h-4 w-4 shrink-0 accent-[#7c5cff]"
           />
           <span>Strip lengthy YouTube video descriptions from audio tags</span>
         </label>
@@ -752,7 +753,7 @@ export const TagEditor: React.FC<TagEditorProps> = ({
             type="button"
             disabled={isSavingToFile}
             onClick={() => onSaveToFile(buildPatch(tags, snapshotRef.current))}
-            className="px-btn px-btn-primary flex min-h-12 w-full items-center justify-center gap-2 text-base disabled:opacity-50 sm:w-auto sm:px-5"
+            className="px-btn px-btn-primary flex min-h-11 w-full items-center justify-center gap-2 text-sm disabled:opacity-50 sm:w-auto sm:px-5"
           >
             {isSavingToFile ? (
               <>

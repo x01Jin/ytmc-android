@@ -409,7 +409,7 @@ export function LibraryRoute() {
       {editingRecord && (
         <div
           id={`library-edit-${editingRecord.jobId}`}
-          className="shrink-0 max-sm:fixed max-sm:inset-0 max-sm:z-50 max-sm:overflow-y-auto max-sm:bg-px-bg max-sm:px-2 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:pt-[max(0.85rem,env(safe-area-inset-top))] sm:max-h-[45%] sm:overflow-y-auto"
+          className="shrink-0 max-sm:fixed max-sm:inset-0 max-sm:z-50 max-sm:overflow-y-auto max-sm:bg-px-bg max-sm:px-2 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[45%] sm:overflow-y-auto"
         >
           <Suspense fallback={null}>
             <LibraryEditPanel

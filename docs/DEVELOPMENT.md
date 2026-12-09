@@ -68,9 +68,22 @@ differs from what is written here.
 
 1. On the phone: Settings, About phone, tap Build number 7 times until
    "You are now a developer" appears.
-2. Settings, System, Developer options, enable USB debugging.
-3. Connect the phone by USB cable. On the phone dialog "Allow USB
-   debugging?", tick "Always allow from this computer", then Allow.
+2. Settings, System, Developer options, turn on Wireless debugging.
+   Phone and PC must be on the same Wi-Fi network. Wireless pairing
+   needs Android 11 or newer. On Android 10 or older, use the USB
+   fallback at the end of this section instead.
+3. In the Wireless debugging screen, tap "Pair device with pairing
+   code". Send the agent three values from that screen: the pairing
+   IP and port (for example `192.168.1.23:37123`), the 6-digit code,
+   and the phone IP address shown at the top of the Wireless
+   debugging screen. The code is one-time and expires within minutes,
+   and pairing only works from your home network. The agent runs
+   `adb pair <ip:port> <code>` followed by `adb connect <phone-ip:port>`
+   (the connect port shown on the Wireless debugging screen). Confirm
+   any prompt on the phone. USB fallback if wireless is unavailable:
+   enable USB debugging in Developer options, connect by cable, and
+   accept "Allow USB debugging?" with "Always allow from this
+   computer" ticked. All later steps are identical either way.
 4. On this PC (Git Bash): confirm the variables from section 1, then run:
 
    ```bash

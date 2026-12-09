@@ -19,11 +19,9 @@ import java.util.TimeZone;
 import java.util.UUID;
 
 /**
- * Phase 2 shell: WebView hosting the bundled React UI, served by the
- * embedded loopback server together with /api/health. Engine readiness
- * mirrors desktop server.ts health shape:
- * {status, time, loopbackToken, readiness:{ytDlp, ytDlpError, ffmpeg,
- * pot, library}}. Phase 2 reports pot=null (not yet probed on device).
+ * Phase 3 shell: WebView hosting the bundled React UI, served by the
+ * embedded loopback server together with the /api routes in ApiRouter.
+ * Engine readiness mirrors desktop server.ts health shape.
  * Milestones are logged at warning level because this phone drops
  * debug-level logcat lines from apps.
  */
@@ -57,7 +55,16 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         setContentView(webView);
 
-        server = new LocalServer(this, this::buildHealthJson);
+        File dataDir = new File(getFilesDir(), "data");
+        SettingsService settingsService = new SettingsService(
+                dataDir, new File(getFilesDir(), "downloads"));
+        HistoryStore historyStore = new HistoryStore(dataDir);
+        CookieService cookieService = new CookieService(dataDir);
+        MetadataService metadataService = new MetadataService(cookieService, () -> ytDlpReady);
+        YouTubeService youTubeService = new YouTubeService(cookieService, () -> ytDlpReady);
+        ApiRouter apiRouter = new ApiRouter(settingsService, historyStore, cookieService,
+                metadataService, youTubeService, new TagFetcherService());
+        server = new LocalServer(this, this::buildHealthJson, apiRouter, () -> loopbackToken);
         try {
             int port = server.start();
             webView.loadUrl("http://127.0.0.1:" + port + "/");
@@ -84,6 +91,46 @@ public class MainActivity extends Activity {
                 ytDlpReady = true;
                 ytDlpError = null;
                 Log.w(TAG, "YTDLP_READY version=" + version);
+                // Bundled core is old at first install and YouTube refuses
+                // it (Spike 1). Refresh to the latest stable in the
+                // background so extract/search/download work without a
+                // manual step. Readiness stays true from init success.
+                // versionName stays null while the library unpacks its
+                // Python runtime at first init; updating during that
+                // window fails instantly (observed on TECNO LI9). Wait
+                // until the version settles, then update.
+                for (int wait = 0; wait < 15; wait++) {
+                    String settled = YoutubeDL.getInstance().versionName(MainActivity.this);
+                    if (settled != null) {
+                        Log.w(TAG, "YTDLP_VERSION_SETTLED version=" + settled);
+                        break;
+                    }
+                    try {
+                        Thread.sleep(2000);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+                for (int attempt = 1; attempt <= 3; attempt++) {
+                    try {
+                        Object status = YoutubeDL.getInstance().updateYoutubeDL(
+                                MainActivity.this, YoutubeDL.UpdateChannel._STABLE);
+                        Log.w(TAG, "YTDLP_UPDATE attempt=" + attempt + " status=" + status
+                                + " version=" + YoutubeDL.getInstance().versionName(MainActivity.this));
+                        break;
+                    } catch (Exception updateError) {
+                        Log.w(TAG, "YTDLP_UPDATE_FAILED attempt=" + attempt + ": " + updateError);
+                        if (attempt < 3) {
+                            try {
+                                Thread.sleep(3000);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                break;
+                            }
+                        }
+                    }
+                }
             } catch (Exception e) {
                 ytDlpReady = false;
                 ytDlpError = e.toString();

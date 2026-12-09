@@ -4,28 +4,29 @@ import android.content.Context;
 import android.content.res.AssetManager;
 import android.util.Log;
 
-import java.io.BufferedReader;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 /**
- * Minimal loopback HTTP server embedded in the app process.
- * Serves the bundled web UI from assets/www and the /api namespace on the
- * same origin (http://127.0.0.1:<ephemeral-port>), mirroring the desktop
- * Express server shape (server.ts). Phase 2 implements GET /api/health
- * and static file serving only. Phase 3 adds the service routes.
- * Binds 127.0.0.1 only. Other apps on the device cannot reach it without
- * guessing the ephemeral port, and mutating routes (Phase 3) will require
- * the per-process loopback token exactly like desktop.
+ * Loopback HTTP server embedded in the app process. Serves the bundled
+ * web UI from assets/www and the /api namespace on the same origin,
+ * mirroring the desktop Express server shape. Binds 127.0.0.1 only.
+ * Mutating /api calls (non-GET) require the per-process x-loopback-token
+ * header published by GET /api/health, mirroring desktop server.ts.
+ * Phase 3 slice 1 routes live in ApiRouter.
  */
 public class LocalServer {
 
@@ -34,18 +35,25 @@ public class LocalServer {
     }
 
     private static final String TAG = "LocalServer";
+    private static final int MAX_BODY_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_HEADER_BYTES = 64 * 1024;
 
     private final Context context;
     private final HealthSupplier healthSupplier;
+    private final ApiRouter router;
+    private final Supplier<String> tokenSupplier;
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
 
     private ServerSocket serverSocket;
     private volatile boolean running = false;
     private int port = -1;
 
-    public LocalServer(Context context, HealthSupplier healthSupplier) {
+    public LocalServer(Context context, HealthSupplier healthSupplier,
+                       ApiRouter router, Supplier<String> tokenSupplier) {
         this.context = context;
         this.healthSupplier = healthSupplier;
+        this.router = router;
+        this.tokenSupplier = tokenSupplier;
     }
 
     public int start() throws IOException {
@@ -83,42 +91,118 @@ public class LocalServer {
 
     private void handle(Socket socket) {
         try (socket) {
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-            String requestLine = reader.readLine();
-            if (requestLine == null || requestLine.isEmpty()) {
+            InputStream in = new BufferedInputStream(socket.getInputStream());
+            byte[] headerBytes = readHeaders(in);
+            if (headerBytes == null) {
                 return;
             }
-            String[] parts = requestLine.split(" ");
-            String method = parts.length > 0 ? parts[0] : "GET";
-            String rawPath = parts.length > 1 ? parts[1] : "/";
-            String headerLine;
-            while ((headerLine = reader.readLine()) != null && !headerLine.isEmpty()) {
-                // Phase 2 reads headers only; request bodies arrive with
-                // service routes in Phase 3.
+            String headerText = new String(headerBytes, StandardCharsets.UTF_8);
+            String[] lines = headerText.split("\r\n");
+            if (lines.length == 0 || lines[0].isEmpty()) {
+                return;
             }
+            String[] parts = lines[0].split(" ");
+            String method = parts.length > 0 ? parts[0].toUpperCase(Locale.ROOT) : "GET";
+            String rawPath = parts.length > 1 ? parts[1] : "/";
+            Map<String, String> headers = new LinkedHashMap<>();
+            for (int i = 1; i < lines.length; i++) {
+                int colon = lines[i].indexOf(':');
+                if (colon > 0) {
+                    headers.put(lines[i].substring(0, colon).trim().toLowerCase(Locale.ROOT),
+                            lines[i].substring(colon + 1).trim());
+                }
+            }
+            byte[] body = readBody(in, headers);
             String path = rawPath;
+            String rawQuery = "";
             int q = path.indexOf('?');
             if (q >= 0) {
+                rawQuery = path.substring(q + 1);
                 path = path.substring(0, q);
             }
             OutputStream out = socket.getOutputStream();
-            if (path.startsWith("/api/health")) {
-                if (!"GET".equals(method)) {
-                    writeJson(out, 405, "{\"success\":false,\"error\":\"Method not allowed\"}");
-                    return;
-                }
+            if (path.startsWith("/api/health") && method.equals("GET")) {
                 writeJson(out, 200, healthSupplier.getHealthJson());
                 return;
             }
             if (path.startsWith("/api/")) {
-                writeJson(out, 404, "{\"success\":false,\"error\":\"API endpoint not found (Phase 2 skeleton)\"}");
+                if (!method.equals("GET") && !method.equals("HEAD")) {
+                    String provided = headers.getOrDefault("x-loopback-token", "");
+                    String expected = tokenSupplier.get();
+                    if (expected == null || !expected.equals(provided)) {
+                        writeJson(out, 403, "{\"success\":false,\"error\":\"Forbidden\"}");
+                        return;
+                    }
+                }
+                Map<String, String> query = ApiRouter.parseQuery(rawQuery);
+                ApiRouter.ApiResponse response = router.dispatch(method, path, query, headers, body);
+                writeJson(out, response.status, response.body);
+                return;
+            }
+            if (!method.equals("GET")) {
+                writeJson(out, 405, "{\"success\":false,\"error\":\"Method not allowed\"}");
                 return;
             }
             serveStatic(out, path);
         } catch (IOException e) {
             Log.w(TAG, "request failed: " + e);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "request runtime failed: " + e);
         }
+    }
+
+    private byte[] readHeaders(InputStream in) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        int state = 0;
+        int b;
+        while ((b = in.read()) != -1) {
+            buf.write(b);
+            if (buf.size() > MAX_HEADER_BYTES) {
+                return null;
+            }
+            if (b == '\r') {
+                state = (state == 0 || state == 2) ? state + 1 : 0;
+            } else if (b == '\n') {
+                if (state == 3) {
+                    return buf.toByteArray();
+                }
+                state = (state == 1) ? 2 : 0;
+            } else {
+                state = 0;
+            }
+        }
+        return buf.size() > 0 ? buf.toByteArray() : null;
+    }
+
+    private byte[] readBody(InputStream in, Map<String, String> headers) throws IOException {
+        String lenHeader = headers.getOrDefault("content-length", "0");
+        int len;
+        try {
+            len = Integer.parseInt(lenHeader.trim());
+        } catch (NumberFormatException e) {
+            len = 0;
+        }
+        if (len <= 0) {
+            return new byte[0];
+        }
+        if (len > MAX_BODY_BYTES) {
+            len = MAX_BODY_BYTES;
+        }
+        byte[] body = new byte[len];
+        int offset = 0;
+        while (offset < len) {
+            int read = in.read(body, offset, len - offset);
+            if (read < 0) {
+                break;
+            }
+            offset += read;
+        }
+        if (offset == len) {
+            return body;
+        }
+        byte[] trimmed = new byte[offset];
+        System.arraycopy(body, 0, trimmed, 0, offset);
+        return trimmed;
     }
 
     private void serveStatic(OutputStream out, String path) throws IOException {
@@ -133,8 +217,7 @@ public class LocalServer {
         String assetPath = "www" + clean;
         AssetManager assets = context.getAssets();
         try (InputStream in = assets.open(assetPath)) {
-            String mime = mimeFor(clean);
-            writeHead(out, 200, mime);
+            writeHead(out, 200, mimeFor(clean));
             byte[] buffer = new byte[8192];
             int read;
             while ((read = in.read(buffer)) != -1) {
@@ -193,9 +276,8 @@ public class LocalServer {
     }
 
     private void writeHead(OutputStream out, int status, String mime, int contentLength) throws IOException {
-        String reason = status == 200 ? "OK" : status == 404 ? "Not Found" : "Error";
         StringBuilder head = new StringBuilder();
-        head.append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n");
+        head.append("HTTP/1.1 ").append(status).append(' ').append(reasonFor(status)).append("\r\n");
         head.append("Content-Type: ").append(mime).append("\r\n");
         if (contentLength >= 0) {
             head.append("Content-Length: ").append(contentLength).append("\r\n");
@@ -205,5 +287,28 @@ public class LocalServer {
         head.append("\r\n");
         out.write(head.toString().getBytes(StandardCharsets.UTF_8));
         out.flush();
+    }
+
+    private String reasonFor(int status) {
+        switch (status) {
+            case 200:
+                return "OK";
+            case 400:
+                return "Bad Request";
+            case 403:
+                return "Forbidden";
+            case 404:
+                return "Not Found";
+            case 405:
+                return "Method Not Allowed";
+            case 409:
+                return "Conflict";
+            case 500:
+                return "Internal Server Error";
+            case 502:
+                return "Bad Gateway";
+            default:
+                return "Error";
+        }
     }
 }

@@ -298,13 +298,16 @@ public class ConversionService {
             request.addOption("--cookies", cookiesPath);
         }
         YoutubeDL.getInstance().execute(request, jobId, (percent, downloaded, eta) -> {
-            if (percent != null) {
+            // Library reports -1 while total size is unknown; desktop
+            // parses NN% from stdout and never goes negative.
+            if (percent != null && percent >= 0) {
+                int shown = Math.min(100, (int) Math.floor(percent));
                 int calculated = Math.min(75, (int) Math.floor(percent * 0.75));
                 update(jobId, JobManager.patch(
                         "status", "downloading",
                         "progress", calculated,
                         "stageMessage", "Downloading audio stream ("
-                                + (int) Math.floor(percent) + "%)..."));
+                                + shown + "%)..."));
             }
             return kotlin.Unit.INSTANCE;
         });

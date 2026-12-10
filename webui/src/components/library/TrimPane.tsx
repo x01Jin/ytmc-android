@@ -4,6 +4,7 @@ import { ApiClient } from '../../services/apiClient';
 import { formatSeconds, parseTimeToSeconds } from '../../utils/time';
 import { previewStreamUrl } from '../../utils/audioSupport';
 import { useEditPanel } from './LibraryEditPanel';
+import { useToast } from '../Toast';
 
 function probeDuration(jobId: string, onSettled: (seconds: number | null) => void): () => void {
   let cancelled = false;
@@ -27,8 +28,7 @@ export function TrimPane() {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [loopSelection, setLoopSelection] = useState(true);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const toast = useToast();
   const [isProbing, setIsProbing] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmArmed, setConfirmArmed] = useState(false);
@@ -81,7 +81,7 @@ export function TrimPane() {
     const value = formatSeconds(position);
     if (which === 'start') setStart(value);
     else setEnd(value);
-    setFieldError(null);
+    
     setConfirmArmed(false);
   };
 
@@ -109,12 +109,12 @@ export function TrimPane() {
 
   const handleApply = async () => {
     if (!selectionValid) {
-      setFieldError('Check the trim bounds: start must be before end and inside the track.');
+      toast.error('Check the trim bounds: start must be before end and inside the track.');
       startRef.current?.focus();
       return;
     }
     if (!start.trim() && !end.trim()) {
-      setFieldError('Enter a start or end time to trim.');
+      toast.error('Enter a start or end time to trim.');
       startRef.current?.focus();
       return;
     }
@@ -123,10 +123,9 @@ export function TrimPane() {
       return;
     }
     setIsSaving(true);
-    setStatus(null);
     try {
       await ApiClient.trimLibraryFile(record.jobId, start.trim() || '0', end.trim());
-      setStatus('Trim applied. The file was overwritten.');
+      toast.success('Trim applied. The file was overwritten.');
       setConfirmArmed(false);
       audioRef.current?.pause();
       setStart('');
@@ -140,7 +139,7 @@ export function TrimPane() {
       });
       onEdited();
     } catch (err) {
-      setFieldError(err instanceof Error ? err.message : 'Could not trim the audio file.');
+      toast.error(err instanceof Error ? err.message : 'Could not trim the audio file.');
     } finally {
       setIsSaving(false);
     }
@@ -222,7 +221,7 @@ export function TrimPane() {
               value={start}
               onChange={e => {
                 setStart(e.target.value);
-                setFieldError(null);
+                
                 setConfirmArmed(false);
               }}
               placeholder="0:00…"
@@ -264,7 +263,7 @@ export function TrimPane() {
               value={end}
               onChange={e => {
                 setEnd(e.target.value);
-                setFieldError(null);
+                
                 setConfirmArmed(false);
               }}
               placeholder="2:45…"
@@ -307,21 +306,6 @@ export function TrimPane() {
                 endSecs !== null ? formatSeconds(endSecs) : 'end'
               } (${formatSeconds(Math.max(0, (endSecs ?? duration ?? startSecs) - startSecs))})`
             : 'Selection is outside the track bounds.'}
-        </p>
-      )}
-
-      {fieldError && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
-          {fieldError}
-        </p>
-      )}
-      {status && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
-        >
-          {status}
         </p>
       )}
 

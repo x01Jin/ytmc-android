@@ -2,6 +2,7 @@ import { Check, Download, ExternalLink, Link2, Play, Search, X } from 'lucide-re
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ApiClient } from '../services/apiClient';
 import { NativeBridge } from '../services/nativeBridge';
+import { useToast } from '../components/Toast';
 import { useConvertDraft } from '../store/appStore';
 import type { YouTubeSearchResult } from '../types';
 
@@ -21,6 +22,7 @@ export function YouTubeRoute({ onDownload, active }: { onDownload: () => void; a
   const [hasSearched, setHasSearched] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const toast = useToast();
   const [preview, setPreview] = useState<YouTubeSearchResult | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -52,7 +54,10 @@ export function YouTubeRoute({ onDownload, active }: { onDownload: () => void; a
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setResults([]);
       setHasSearched(true);
-      setSearchError(err instanceof Error ? err.message : 'YouTube search failed. Try again.');
+      const message =
+        err instanceof Error ? err.message : 'YouTube search failed. Try again.';
+      setSearchError(message);
+      toast.error(message);
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -106,11 +111,6 @@ export function YouTubeRoute({ onDownload, active }: { onDownload: () => void; a
             {isSearching ? 'Searching…' : 'Search'}
           </button>
         </form>
-        {searchError && (
-          <p role="alert" className="mt-2 text-xs text-px-err sm:text-sm">
-            {searchError}
-          </p>
-        )}
       </section>
 
       {!hasSearched ? (

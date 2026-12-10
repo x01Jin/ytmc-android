@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ApiClient } from '../../services/apiClient';
 import type { AudioBitrate } from '../../types';
 import { useEditPanel } from './LibraryEditPanel';
+import { useToast } from '../Toast';
 
 const FORMATS = ['mp3', 'm4a', 'opus', 'flac', 'wav'] as const;
 
@@ -18,8 +19,7 @@ export function AdvancedPane() {
   const [artist, setArtist] = useState(record.author);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmArmed, setConfirmArmed] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   const touchesAudio =
     format !== record.format || (format === 'mp3' && bitrate !== 'native') || volumeBoost !== 100;
@@ -28,8 +28,6 @@ export function AdvancedPane() {
 
   const markDirty = () => {
     setConfirmArmed(false);
-    setNotice(null);
-    setError(null);
   };
 
   const handleApply = async () => {
@@ -50,7 +48,7 @@ export function AdvancedPane() {
           : {}),
         ...(touchesName ? { title: title.trim(), artist: artist.trim() } : {}),
       });
-      setNotice(
+      toast.success(
         result && result.coverDropped
           ? 'Changes applied. Note: cover art could not be carried to the new container — audio and tags are intact.'
           : 'Changes applied. Tags and cover art are preserved across the rewrite.'
@@ -58,7 +56,7 @@ export function AdvancedPane() {
       setConfirmArmed(false);
       onEdited();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update the audio file.');
+      toast.error(err instanceof Error ? err.message : 'Could not update the audio file.');
     } finally {
       setIsSaving(false);
     }
@@ -219,21 +217,6 @@ export function AdvancedPane() {
           />
         </div>
       </div>
-
-      {error && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
-        >
-          {notice}
-        </p>
-      )}
 
       <button
         type="button"

@@ -6,6 +6,7 @@ import { UrlInput } from '../components/UrlInput';
 import { VideoCard } from '../components/VideoCard';
 import { ApiClient } from '../services/apiClient';
 import { useConvertDraft, useHistory, useJobs, useLibrary, useSession } from '../store/appStore';
+import { useToast } from '../components/Toast';
 
 const CookieModal = lazy(() =>
   import('../components/CookieModal').then(m => ({ default: m.CookieModal }))
@@ -19,6 +20,7 @@ export function ConvertRoute() {
   const { state: draft, actions: draftActions } = useConvertDraft();
   const { actions: libraryActions } = useLibrary();
   const { actions: historyActions } = useHistory();
+  const toast = useToast();
   const { activeJob, isConverting } = jobs;
   const { url, metadata, options, pendingInspectUrl } = draft;
   const { setUrl, setMetadata, setOptions, consumeInspectUrl, resetDraft } = draftActions;
@@ -26,7 +28,6 @@ export function ConvertRoute() {
     !activeJob || activeJob.status === 'completed' || activeJob.status === 'error';
   const [isInspecting, setIsInspecting] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
-  const [cancelError, setCancelError] = useState<string | null>(null);
   const [isCookieModalOpen, setIsCookieModalOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState<{ title: string } | null>(null);
   const completedIdRef = useRef<string | null>(null);
@@ -59,7 +60,7 @@ export function ConvertRoute() {
 
   const handleStartConversion = useCallback(async () => {
     if (!metadata) return;
-    setCancelError(null);
+    
     try {
       await jobActions.startConversion(ApiClient.youTubeWatchUrl(metadata.id), options);
     } catch (err: unknown) {
@@ -71,12 +72,12 @@ export function ConvertRoute() {
 
   const handleCancel = useCallback(async () => {
     if (!activeJob) return;
-    setCancelError(null);
+    
     try {
       await ApiClient.cancelConversion(activeJob.id);
       jobActions.resetActive();
     } catch (err) {
-      setCancelError(err instanceof Error ? err.message : 'Could not cancel the conversion.');
+      toast.error(err instanceof Error ? err.message : 'Could not cancel the conversion.');
     }
   }, [activeJob, jobActions]);
 
@@ -176,16 +177,6 @@ export function ConvertRoute() {
 
       {metadata && (
         <VideoCard metadata={metadata} onOpenCookiesModal={() => setIsCookieModalOpen(true)} />
-      )}
-
-      {cancelError && (
-        <div
-          role="alert"
-          className="px-panel flex items-start gap-2 border-px-err p-2 text-xs sm:text-sm"
-        >
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-px-err" aria-hidden="true" />
-          <p className="flex-1">{cancelError}</p>
-        </div>
       )}
 
       {activeJob ? (

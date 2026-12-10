@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiClient } from '../services/apiClient';
 import type { AppUpdateStatus } from '../services/apiClient';
 import { NativeBridge } from '../services/nativeBridge';
+import { useToast } from './Toast';
 import { formatFileSize } from '../utils/format';
 
 const ACTIVE_STATES = new Set(['downloading', 'verifying', 'installing']);
@@ -9,6 +10,7 @@ const ACTIVE_STATES = new Set(['downloading', 'verifying', 'installing']);
 export function AppUpdatePanel() {
   const [status, setStatus] = useState<AppUpdateStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const pollRef = useRef<number | null>(null);
 
@@ -19,7 +21,10 @@ export function AppUpdatePanel() {
       setLoadError(null);
       return next;
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not read update status.');
+      const message =
+        err instanceof Error ? err.message : 'Could not read update status.';
+      setLoadError(message);
+      toast.error(message);
       return null;
     }
   };
@@ -63,7 +68,9 @@ export function AppUpdatePanel() {
       await action();
       await refresh();
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'That update action failed.');
+      const message = err instanceof Error ? err.message : 'That update action failed.';
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -154,11 +161,6 @@ export function AppUpdatePanel() {
         </p>
       )}
       {status?.downloadError && <p className="text-sm text-px-dim">{status.downloadError}</p>}
-      {loadError && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
-          {loadError}
-        </p>
-      )}
 
       <div className="flex flex-wrap gap-2">
         <button

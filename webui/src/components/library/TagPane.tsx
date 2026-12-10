@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ApiClient } from '../../services/apiClient';
 import type { TagPatch } from '../../types';
 import { TagEditor } from '../TagEditor';
+import { useToast } from '../Toast';
 import { useEditPanel } from './LibraryEditPanel';
 
 function remoteArtwork(value: string | undefined): string {
@@ -11,21 +12,18 @@ function remoteArtwork(value: string | undefined): string {
 export function TagPane() {
   const { record, onEdited } = useEditPanel();
   const [isSaving, setIsSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [savedCount, setSavedCount] = useState(0);
 
   const handleSave = async (patch: TagPatch) => {
     setIsSaving(true);
-    setNotice(null);
-    setError(null);
     try {
       const result = await ApiClient.applyTags(record.jobId, patch);
-      setNotice(result.message);
+      toast.success(result.message);
       setSavedCount(count => count + 1);
       onEdited();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save tags.');
+      toast.error(err instanceof Error ? err.message : 'Could not save tags.');
     } finally {
       setIsSaving(false);
     }
@@ -57,20 +55,6 @@ export function TagPane() {
         isSavingToFile={isSaving}
         mode="post-convert"
       />
-      {notice && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
-        >
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

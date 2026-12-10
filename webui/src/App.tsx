@@ -11,6 +11,7 @@ import {
 } from './components/AppShell';
 import { UpdatePill } from './components/AppUpdatePanel';
 import { UpdateNotice } from './components/UpdateNotice';
+import { ToastProvider } from './components/Toast';
 import { ConvertRoute } from './routes/Convert';
 import {
   ConvertDraftProvider,
@@ -147,6 +148,7 @@ function ShellChrome() {
 
 export default function App() {
   return (
+    <ToastProvider>
     <SettingsProvider>
       <SessionProvider>
         <JobsProvider>
@@ -160,5 +162,6 @@ export default function App() {
         </JobsProvider>
       </SessionProvider>
     </SettingsProvider>
+    </ToastProvider>
   );
 }

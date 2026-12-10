@@ -3,6 +3,7 @@ import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { CoverArtPreview } from '../components/CoverArtPreview';
 import { TrackArtwork } from '../components/TrackArtwork';
+import { useToast } from '../components/Toast';
 import { useLibrary } from '../store/appStore';
 import type { ConversionJob, LibraryRecord } from '../types';
 import { previewStreamUrl } from '../utils/audioSupport';
@@ -48,7 +49,7 @@ export function LibraryRoute() {
   const [artPreviewId, setArtPreviewId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const toast = useToast();
   const [isDragging, setIsDragging] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [mediaVersions, setMediaVersions] = useState<Record<string, number>>({});
@@ -76,16 +77,16 @@ export function LibraryRoute() {
   }, [library, query, sort]);
 
   const handleReveal = async (jobId: string) => {
-    setActionError(null);
+    
     try {
       await actions.revealFile(jobId);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not reveal the file.');
+      toast.error(err instanceof Error ? err.message : 'Could not reveal the file.');
     }
   };
 
   const handleDelete = async (jobId: string) => {
-    setActionError(null);
+    
     setConfirmDeleteId(null);
     try {
       await actions.deleteFile(jobId);
@@ -93,19 +94,19 @@ export function LibraryRoute() {
       if (artPreviewId === jobId) setArtPreviewId(null);
       if (editingId === jobId) setEditingId(null);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not delete the file.');
+      toast.error(err instanceof Error ? err.message : 'Could not delete the file.');
     }
   };
 
   const importFiles = async (files: File[]) => {
     if (files.length === 0) return;
-    setActionError(null);
+    
     setIsImporting(true);
     try {
       await Promise.all(files.map(file => actions.importFile(file)));
       await actions.refresh();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not copy audio into the library.');
+      toast.error(err instanceof Error ? err.message : 'Could not copy audio into the library.');
     } finally {
       setIsImporting(false);
     }
@@ -232,13 +233,6 @@ export function LibraryRoute() {
       {isDragging && (
         <div className="px-panel border-px-acc p-2 text-center text-sm text-px-acc">
           Drop audio files to copy them into your library
-        </div>
-      )}
-
-      {actionError && (
-        <div role="alert" className="px-panel border-px-err p-2 text-sm">
-          <span className="font-semibold">Action failed: </span>
-          <span className="text-px-dim">{actionError}</span>
         </div>
       )}
 

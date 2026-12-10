@@ -104,7 +104,7 @@ dependencies {
 configurations.all {
     resolutionStrategy {
         force(
-            "org.jetbrains.kotlin:kotlin-stdlib:1.8.22",
+            "org.jetbrains.kotlin:kotlin-stdlib:2.5.0",
             "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22",
             "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22"
         )

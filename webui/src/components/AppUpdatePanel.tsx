@@ -1,59 +1,66 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiClient } from '../services/apiClient';
 import type { AppUpdateStatus } from '../services/apiClient';
+import { NativeBridge } from '../services/nativeBridge';
+import { formatFileSize } from '../utils/format';
 
-type NativeWithExternal = {
-  ytmcNative?: { openExternalUrl?: (url: string) => boolean };
-};
+const ACTIVE_STATES = new Set(['downloading', 'verifying', 'installing']);
 
 export function AppUpdatePanel() {
   const [status, setStatus] = useState<AppUpdateStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const pollRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    ApiClient.getAppUpdateStatus()
-      .then(next => {
-        if (!cancelled) {
-          setStatus(next);
-        }
-      })
-      .catch(err => {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : 'Could not read update status.');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleCheck = async () => {
-    setBusy(true);
-    setNotice(null);
-    setLoadError(null);
+  const refresh = async () => {
     try {
-      setStatus(await ApiClient.checkAppUpdate());
+      const next = await ApiClient.getAppUpdateStatus();
+      setStatus(next);
+      setLoadError(null);
+      return next;
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not check for updates.');
-    } finally {
-      setBusy(false);
+      setLoadError(err instanceof Error ? err.message : 'Could not read update status.');
+      return null;
     }
   };
 
-  const handleDownload = async () => {
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  useEffect(() => {
+    const active = status !== null && ACTIVE_STATES.has(status.downloadState);
+    if (!active) {
+      if (pollRef.current !== null) {
+        window.clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+      return;
+    }
+    if (pollRef.current === null) {
+      pollRef.current = window.setInterval(() => {
+        void refresh();
+      }, 2000);
+    }
+  }, [status?.downloadState]);
+
+  useEffect(
+    () => () => {
+      if (pollRef.current !== null) {
+        window.clearInterval(pollRef.current);
+      }
+    },
+    []
+  );
+
+  const runAction = async (action: () => Promise<void>) => {
     setBusy(true);
-    setNotice(null);
     setLoadError(null);
     try {
-      await ApiClient.downloadAppUpdate();
-      setNotice(
-        'Downloading in the background. When the system notification says the download is complete, tap it to install the update.'
-      );
+      await action();
+      await refresh();
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not start the update download.');
+      setLoadError(err instanceof Error ? err.message : 'That update action failed.');
     } finally {
       setBusy(false);
     }
@@ -64,12 +71,15 @@ export function AppUpdatePanel() {
     if (!url) {
       return;
     }
-    const nativeOpen = (window as unknown as NativeWithExternal).ytmcNative?.openExternalUrl;
-    if (nativeOpen && nativeOpen(url)) {
+    if (NativeBridge.openExternalUrl(url)) {
       return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
   };
+
+  const state = status?.downloadState ?? 'idle';
+  const downloading = state === 'downloading' || state === 'verifying';
+  const percent = status?.downloadPercent ?? 0;
 
   return (
     <section className="px-panel space-y-2 p-2" aria-label="App updates">
@@ -77,7 +87,8 @@ export function AppUpdatePanel() {
       {status ? (
         <div className="space-y-1 text-sm">
           <p className="text-px-dim">
-            Installed version <span className="px-tabular text-px-text">{status.currentVersion}</span>
+            Installed version{' '}
+            <span className="px-tabular text-px-text">{status.currentVersion}</span>
           </p>
           {status.latestVersion && (
             <p className={status.updateAvailable ? 'text-px-acc' : 'text-px-ok'} aria-live="polite">
@@ -100,14 +111,53 @@ export function AppUpdatePanel() {
         </p>
       )}
 
+      {downloading && (
+        <div className="space-y-1.5">
+          <p className="text-sm text-px-dim" aria-live="polite">
+            {state === 'verifying'
+              ? 'Verifying the downloaded file…'
+              : `Downloading ${status?.latestVersion ?? ''} (${formatFileSize(
+                  status?.downloadBytes ?? 0
+                )}${status?.downloadTotalBytes ? ` of ${formatFileSize(status.downloadTotalBytes)}` : ''})`}
+          </p>
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="h-2 w-full border-2 border-px-dim/40"
+          >
+            <div className="h-full bg-[#7c5cff]" style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      )}
+
+      {state === 'downloaded' && (
+        <p role="status" className="text-sm text-px-ok">
+          {status?.canRequestInstalls
+            ? 'Update downloaded and verified. Tap Install Update and confirm in the system dialog.'
+            : 'Update downloaded and verified. Android needs your one-time permission for this app to install updates.'}
+        </p>
+      )}
+      {state === 'installing' && (
+        <p role="status" className="text-sm text-px-dim" aria-live="polite">
+          Waiting for the system install confirmation. If no dialog appeared, check the
+          notification shade for the update notification.
+        </p>
+      )}
+      {state === 'installed' && (
+        <p role="status" className="text-sm text-px-ok">
+          Update installed. Reopen the app on the new version.
+        </p>
+      )}
+      {status?.downloadError && (
+        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
+          {status.downloadError}
+        </p>
+      )}
       {loadError && (
         <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
           {loadError}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok">
-          {notice}
         </p>
       )}
 
@@ -115,19 +165,60 @@ export function AppUpdatePanel() {
         <button
           type="button"
           className="px-btn text-sm"
-          disabled={busy}
-          onClick={() => void handleCheck()}
+          disabled={busy || downloading}
+          onClick={() =>
+            void runAction(async () => {
+              setStatus(await ApiClient.checkAppUpdate());
+            })
+          }
         >
-          {busy ? 'Checking…' : 'Check for Updates'}
+          {busy && !downloading ? 'Checking…' : 'Check for Updates'}
         </button>
-        <button
-          type="button"
-          className="px-btn px-btn-primary text-sm"
-          disabled={busy || !status?.updateAvailable}
-          onClick={() => void handleDownload()}
-        >
-          Download Update
-        </button>
+
+        {status?.updateAvailable && (state === 'idle' || state === 'error') && (
+          <button
+            type="button"
+            className="px-btn px-btn-primary text-sm"
+            disabled={busy}
+            onClick={() => void runAction(() => ApiClient.downloadAppUpdate())}
+          >
+            Download Update
+            {status.apkSizeBytes > 0 ? ` (${formatFileSize(status.apkSizeBytes)})` : ''}
+          </button>
+        )}
+
+        {downloading && (
+          <button
+            type="button"
+            className="px-btn text-sm"
+            disabled={busy}
+            onClick={() => void runAction(() => ApiClient.cancelAppUpdateDownload())}
+          >
+            Cancel Download
+          </button>
+        )}
+
+        {state === 'downloaded' && !status?.canRequestInstalls && (
+          <button
+            type="button"
+            className="px-btn text-sm"
+            onClick={() => NativeBridge.openUnknownSourcesSettings()}
+          >
+            Allow Installs for This App
+          </button>
+        )}
+
+        {state === 'downloaded' && (
+          <button
+            type="button"
+            className="px-btn px-btn-primary text-sm"
+            disabled={busy || !status?.canRequestInstalls}
+            onClick={() => void runAction(() => ApiClient.installAppUpdate())}
+          >
+            Install Update
+          </button>
+        )}
+
         {status?.releaseUrl && (
           <button type="button" className="px-btn text-sm" onClick={handleOpenRelease}>
             View Release

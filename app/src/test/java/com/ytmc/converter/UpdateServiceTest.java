@@ -33,4 +33,38 @@ public class UpdateServiceTest {
         assertEquals(0, UpdateService.compareVersions("1.2-beta", "1.2"));
         assertTrue(UpdateService.compareVersions("1.2.1-rc1", "1.2.0") > 0);
     }
+
+    @Test
+    public void selectsMatchingAbiAsset() throws Exception {
+        org.json.JSONArray assets = new org.json.JSONArray();
+        assets.put(new org.json.JSONObject().put("name", "ytmc-v9-arm64-v8a.apk"));
+        assets.put(new org.json.JSONObject().put("name", "ytmc-v9-x86_64.apk"));
+        assets.put(new org.json.JSONObject().put("name", "checksums.txt"));
+        org.json.JSONObject picked = UpdateService.selectAsset(assets, "x86_64");
+        assertEquals("ytmc-v9-x86_64.apk", picked.getString("name"));
+    }
+
+    @Test
+    public void fallsBackToUniversalThenFirst() throws Exception {
+        org.json.JSONArray assets = new org.json.JSONArray();
+        assets.put(new org.json.JSONObject().put("name", "ytmc-v9-arm64-v8a.apk"));
+        assets.put(new org.json.JSONObject().put("name", "ytmc-v9.apk"));
+        org.json.JSONObject picked = UpdateService.selectAsset(assets, "x86_64");
+        assertEquals("ytmc-v9.apk", picked.getString("name"));
+
+        org.json.JSONArray onlySized = new org.json.JSONArray();
+        onlySized.put(new org.json.JSONObject().put("name", "ytmc-v9-arm64-v8a.apk"));
+        assertEquals("ytmc-v9-arm64-v8a.apk",
+                UpdateService.selectAsset(onlySized, "x86_64").getString("name"));
+        assertEquals(null, UpdateService.selectAsset(null, "arm64-v8a"));
+        assertEquals(null, UpdateService.selectAsset(new org.json.JSONArray(), "arm64-v8a"));
+    }
+
+    @Test
+    public void stripsDigestPrefixAndEncodesHex() {
+        assertEquals("ab12", UpdateService.stripDigestPrefix("sha256:ab12"));
+        assertEquals("ab12", UpdateService.stripDigestPrefix("ab12"));
+        assertEquals("", UpdateService.stripDigestPrefix(null));
+        assertEquals("00ff", UpdateService.toHex(new byte[]{0, (byte) 0xff}));
+    }
 }

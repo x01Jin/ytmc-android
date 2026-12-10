@@ -445,10 +445,16 @@ export namespace ApiClient {
     latestVersion: string | null;
     updateAvailable: boolean;
     releaseUrl: string;
-    apkUrl: string;
     apkName: string;
+    apkSizeBytes: number;
     lastCheckedAt: number;
     error?: string;
+    downloadState: string;
+    downloadPercent: number;
+    downloadBytes: number;
+    downloadTotalBytes: number;
+    downloadError?: string;
+    canRequestInstalls: boolean;
   }
 
   export async function getAppUpdateStatus(): Promise<AppUpdateStatus> {
@@ -482,6 +488,30 @@ export namespace ApiClient {
     const json = await res.json();
     if (!res.ok || !json.success) {
       throw new Error(json.error || 'Could not start the update download');
+    }
+  }
+
+  export async function cancelAppUpdateDownload(): Promise<void> {
+    const res = await fetch('/api/app-update/cancel-download', {
+      method: 'POST',
+      headers: await mutatingHeaders(),
+      body: '{}',
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Could not cancel the update download');
+    }
+  }
+
+  export async function installAppUpdate(): Promise<void> {
+    const res = await fetch('/api/app-update/install', {
+      method: 'POST',
+      headers: await mutatingHeaders(),
+      body: '{}',
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Could not start the update install');
     }
   }
 }

@@ -1,15 +1,14 @@
 package com.ytmc.converter;
 
-import android.app.DownloadManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Environment;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
@@ -18,23 +17,25 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 /**
- * App self-update detection against public GitHub releases.
- * Unauthenticated API calls are rate-limited per IP (observed with
- * yt-dlp updates on this network), so checks are throttled to one
- * successful check per 24 hours, mirroring the yt-dlp core updater.
- * Downloads go through the system DownloadManager into the public
- * Downloads folder; its completion notification opens the Android
- * installer, which is the seamless in-place update path available
- * to a sideloaded APK (signing must stay consistent across releases
- * for the installer to accept the update).
+ * App self-update against public GitHub releases, in-app end to end:
+ * check (throttled, launch + manual), stream the matching APK with
+ * progress into cache, verify SHA-256, then install through a
+ * PackageInstaller session. The system confirmation dialog remains
+ * the only user touch, by Android design.
+ *
+ * Signing must stay consistent across releases for the installer to
+ * accept an update in place; CI signs with the permanent keystore
+ * secret when present.
  */
 public class UpdateService {
 
@@ -44,95 +45,150 @@ public class UpdateService {
             "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final long CHECK_INTERVAL_MS = 86400000L;
     private static final int NOTIFICATION_ID = 4303;
+    private static final int DOWNLOAD_NOTIFICATION_ID = 4304;
     private static final String CHANNEL_ID = "app_updates";
 
+    private static final String STATE_IDLE = "idle";
+    private static final String STATE_DOWNLOADING = "downloading";
+    private static final String STATE_VERIFYING = "verifying";
+    private static final String STATE_DOWNLOADED = "downloaded";
+    private static final String STATE_INSTALLING = "installing";
+    private static final String STATE_INSTALLED = "installed";
+    private static final String STATE_ERROR = "error";
+
     private final Context appContext;
+    private final File dataDir;
     private final File stateFile;
-    private JSONObject cachedState;
+
+    private volatile String downloadState = STATE_IDLE;
+    private volatile long downloadBytes = 0;
+    private volatile long downloadTotalBytes = 0;
+    private volatile String downloadError = "";
+    private volatile boolean downloadCancelled = false;
+    private volatile HttpURLConnection activeConnection;
 
     public UpdateService(Context appContext, File dataDir) {
         this.appContext = appContext;
+        this.dataDir = dataDir;
         this.stateFile = new File(dataDir, "app-update.json");
+        JSONObject persisted = readStateFile(stateFile);
+        String persistedState = persisted.optString("downloadState", STATE_IDLE);
+        String path = persisted.optString("downloadedPath", "");
+        if (STATE_DOWNLOADED.equals(persistedState) && !path.isEmpty()
+                && new File(path).exists()) {
+            downloadState = STATE_DOWNLOADED;
+        }
     }
 
     public synchronized JSONObject status(boolean force) {
-        JSONObject state = loadState();
+        JSONObject state = readStateFile(stateFile);
         long lastChecked = state.optLong("lastCheckedAt", 0);
         long now = System.currentTimeMillis();
-        if (!force && lastChecked > 0 && now - lastChecked < CHECK_INTERVAL_MS
-                && state.has("latestVersion")) {
-            return buildStatus(state, null);
-        }
-        try {
-            JSONObject release = fetchLatestRelease();
-            String tag = release.optString("tag_name", "");
-            String apkUrl = "";
-            String apkName = "";
-            JSONArray assets = release.optJSONArray("assets");
-            if (assets != null) {
-                for (int i = 0; i < assets.length(); i++) {
-                    JSONObject asset = assets.optJSONObject(i);
-                    if (asset == null) {
-                        continue;
-                    }
-                    String name = asset.optString("name", "");
-                    if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
-                        apkName = name;
-                        apkUrl = asset.optString("browser_download_url", "");
-                        break;
-                    }
+        if (force || lastChecked == 0 || now - lastChecked >= CHECK_INTERVAL_MS
+                || !state.has("latestVersion")) {
+            try {
+                JSONObject release = fetchLatestRelease();
+                String tag = release.optString("tag_name", "");
+                String abi = Build.SUPPORTED_ABIS.length > 0
+                        ? Build.SUPPORTED_ABIS[0] : "arm64-v8a";
+                JSONObject asset = selectAsset(release.optJSONArray("assets"), abi);
+                state.put("latestVersion", stripV(tag));
+                state.put("latestTag", tag);
+                state.put("releaseUrl", release.optString("html_url", ""));
+                state.put("apkUrl", asset == null ? "" : asset.optString("browser_download_url", ""));
+                state.put("apkName", asset == null ? "" : asset.optString("name", ""));
+                state.put("apkDigest", asset == null ? "" : asset.optString("digest", ""));
+                state.put("apkSizeBytes", asset == null ? 0 : asset.optLong("size", 0));
+                state.put("lastCheckedAt", now);
+                state.remove("checkError");
+                writeStateFile(stateFile, state);
+            } catch (Exception e) {
+                try {
+                    state.put("checkError", String.valueOf(e.getMessage()));
+                    writeStateFile(stateFile, state);
+                } catch (Exception ignored) {
                 }
             }
-            state.put("latestVersion", stripV(tag));
-            state.put("latestTag", tag);
-            state.put("releaseUrl", release.optString("html_url", ""));
-            state.put("apkUrl", apkUrl);
-            state.put("apkName", apkName);
-            state.put("lastCheckedAt", now);
-            saveState(state);
-            return buildStatus(state, null);
-        } catch (Exception e) {
-            return buildStatus(state, e.getMessage());
+        }
+        return buildStatus(state);
+    }
+
+    public synchronized boolean startDownload() {
+        if (STATE_DOWNLOADING.equals(downloadState)) {
+            return false;
+        }
+        JSONObject state = readStateFile(stateFile);
+        String apkUrl = state.optString("apkUrl", "");
+        String apkName = state.optString("apkName", "");
+        if (apkUrl.isEmpty()) {
+            downloadError = "No update APK is available yet. Check again after a release is published.";
+            downloadState = STATE_ERROR;
+            return false;
+        }
+        downloadState = STATE_DOWNLOADING;
+        downloadBytes = 0;
+        downloadTotalBytes = state.optLong("apkSizeBytes", 0);
+        downloadError = "";
+        downloadCancelled = false;
+        final String expectedDigest = stripDigestPrefix(state.optString("apkDigest", ""));
+        final String finalName = safeFileName(apkName);
+        Thread thread = new Thread(() -> runDownload(apkUrl, finalName, expectedDigest),
+                "ytmc-app-update-download");
+        thread.start();
+        return true;
+    }
+
+    public void cancelDownload() {
+        downloadCancelled = true;
+        HttpURLConnection conn = activeConnection;
+        if (conn != null) {
+            conn.disconnect();
         }
     }
 
-    public long download() throws Exception {
-        JSONObject state = loadState();
-        String apkUrl = state.optString("apkUrl", "");
-        if (apkUrl.isEmpty()) {
-            throw new Exception(
-                    "No update APK is available yet. Check again after a release is published.");
+    public synchronized void installDownloaded() throws Exception {
+        JSONObject state = readStateFile(stateFile);
+        String path = state.optString("downloadedPath", "");
+        File apk = path.isEmpty() ? null : new File(path);
+        if (STATE_DOWNLOADING.equals(downloadState)) {
+            throw new Exception("Download still in progress.");
         }
-        String apkName = state.optString("apkName", "ytmc-update.apk");
-        String base = apkName.replace('\\', '/');
-        int slash = base.lastIndexOf('/');
-        if (slash >= 0) {
-            base = base.substring(slash + 1);
+        if (apk == null || !apk.exists()) {
+            throw new Exception("No downloaded update is ready to install.");
         }
-        if (base.isEmpty()) {
-            base = "ytmc-update.apk";
+        PackageInstaller installer = appContext.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(appContext.getPackageName());
+        params.setSize(apk.length());
+        int sessionId = installer.createSession(params);
+        PackageInstaller.Session session = installer.openSession(sessionId);
+        try (InputStream in = new FileInputStream(apk)) {
+            try (OutputStream out = session.openWrite("update.apk", 0, apk.length())) {
+                byte[] buffer = new byte[65536];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                }
+                session.fsync(out);
+            }
         }
-        DownloadManager manager = (DownloadManager)
-                appContext.getSystemService(Context.DOWNLOAD_SERVICE);
-        if (manager == null) {
-            throw new Exception("Download manager is unavailable on this device.");
-        }
-        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(apkUrl));
-        request.setTitle("YTMC update " + state.optString("latestVersion", ""));
-        request.setDescription(base);
-        request.setMimeType("application/vnd.android.package-archive");
-        request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, base);
-        request.setNotificationVisibility(
-                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        request.setAllowedNetworkTypes(
-                DownloadManager.Request.NETWORK_MOBILE
-                        | DownloadManager.Request.NETWORK_WIFI);
-        return manager.enqueue(request);
+        Intent receiverIntent = new Intent(appContext, UpdateInstallReceiver.class);
+        // The installer fills result extras into this PendingIntent,
+        // so it must be mutable; an immutable one is rejected.
+        PendingIntent pending = PendingIntent.getBroadcast(
+                appContext, 0, receiverIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        session.commit(pending.getIntentSender());
+        session.close();
+        downloadState = STATE_INSTALLING;
+        downloadError = "";
+        persistDownloadState();
     }
 
     public void checkOnLaunch() {
         try {
-            JSONObject state = loadState();
+            JSONObject state = readStateFile(stateFile);
             long lastChecked = state.optLong("lastCheckedAt", 0);
             long now = System.currentTimeMillis();
             boolean fresh = lastChecked == 0 || now - lastChecked >= CHECK_INTERVAL_MS;
@@ -149,38 +205,101 @@ public class UpdateService {
         }
     }
 
-    private void notifyUpdateAvailable(JSONObject status) {
+    private void runDownload(String apkUrl, String apkName, String expectedDigest) {
+        File updateDir = new File(appContext.getCacheDir(), "update");
+        //noinspection ResultOfMethodCallIgnored
+        updateDir.mkdirs();
+        File target = new File(updateDir, apkName);
+        HttpURLConnection conn = null;
         try {
-            NotificationManager manager = (NotificationManager)
-                    appContext.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager == null) {
+            conn = (HttpURLConnection) new URL(apkUrl).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("User-Agent", "YTMC-Android");
+            activeConnection = conn;
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new Exception("GitHub returned HTTP " + code);
+            }
+            long total = conn.getContentLengthLong();
+            if (total > 0) {
+                downloadTotalBytes = total;
+            }
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long downloaded = 0;
+            long lastNotifyAt = 0;
+            try (InputStream in = conn.getInputStream();
+                 OutputStream out = new FileOutputStream(target)) {
+                byte[] buffer = new byte[65536];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    if (downloadCancelled) {
+                        throw new Exception("Download cancelled.");
+                    }
+                    out.write(buffer, 0, read);
+                    digest.update(buffer, 0, read);
+                    downloaded += read;
+                    downloadBytes = downloaded;
+                    long nowMs = System.currentTimeMillis();
+                    if (nowMs - lastNotifyAt >= 500) {
+                        lastNotifyAt = nowMs;
+                        notifyDownloadProgress();
+                    }
+                }
+            }
+            downloadState = STATE_VERIFYING;
+            notifyDownloadProgress();
+            String actualDigest = toHex(digest.digest());
+            if (!expectedDigest.isEmpty() && !expectedDigest.equalsIgnoreCase(actualDigest)) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+                downloadState = STATE_ERROR;
+                downloadError = "Downloaded file failed its checksum. It was deleted; "
+                        + "check for updates again.";
+                Log.w(TAG, "APP_UPDATE_DIGEST_MISMATCH expected=" + expectedDigest
+                        + " actual=" + actualDigest);
+                cancelDownloadNotification();
                 return;
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(
-                        CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT);
-                manager.createNotificationChannel(channel);
-            }
-            String releaseUrl = status.optString("releaseUrl", "");
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl));
-            PendingIntent pending = PendingIntent.getActivity(
-                    appContext, 0, intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(
-                    appContext, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                    .setContentTitle("YTMC update available")
-                    .setContentText("Version " + status.optString("latestVersion", "")
-                            + " is ready. Open Settings, Updates, to download it.")
-                    .setContentIntent(pending)
-                    .setAutoCancel(true);
-            manager.notify(NOTIFICATION_ID, builder.build());
+            JSONObject state = readStateFile(stateFile);
+            state.put("downloadedPath", target.getAbsolutePath());
+            state.put("downloadState", STATE_DOWNLOADED);
+            writeStateFile(stateFile, state);
+            downloadState = STATE_DOWNLOADED;
+            downloadError = "";
+            cancelDownloadNotification();
+            notifyDownloadedReady(state.optString("latestVersion", ""));
+            Log.w(TAG, "APP_UPDATE_DOWNLOADED bytes=" + downloaded + " digestOk=true");
         } catch (Exception e) {
-            Log.w(TAG, "APP_UPDATE_NOTIFY_FAILED err=" + e);
+            //noinspection ResultOfMethodCallIgnored
+            target.delete();
+            downloadState = STATE_ERROR;
+            downloadError = downloadCancelled
+                    ? "Download cancelled."
+                    : ("Download failed: " + e.getMessage());
+            Log.w(TAG, "APP_UPDATE_DOWNLOAD_FAILED err=" + e);
+            cancelDownloadNotification();
+        } finally {
+            activeConnection = null;
+            if (conn != null) {
+                conn.disconnect();
+            }
         }
     }
 
-    private JSONObject buildStatus(JSONObject state, String error) {
+    private JSONObject buildStatus(JSONObject state) {
+        // The install receiver runs outside this instance and records
+        // its result in the state file; adopt terminal states from
+        // disk so the panel does not stay stuck on "installing".
+        String persistedState = state.optString("downloadState", "");
+        if (STATE_DOWNLOADED.equals(persistedState) || STATE_ERROR.equals(persistedState)
+                || STATE_INSTALLED.equals(persistedState)) {
+            downloadState = persistedState;
+            downloadError = state.optString("downloadError", "");
+            if (STATE_DOWNLOADED.equals(persistedState)) {
+                downloadBytes = downloadTotalBytes;
+            }
+        }
         JSONObject out = new JSONObject();
         try {
             String current = currentVersion();
@@ -190,15 +309,48 @@ public class UpdateService {
             out.put("updateAvailable",
                     !latest.isEmpty() && compareVersions(latest, current) > 0);
             out.put("releaseUrl", state.optString("releaseUrl", ""));
-            out.put("apkUrl", state.optString("apkUrl", ""));
             out.put("apkName", state.optString("apkName", ""));
+            out.put("apkSizeBytes", state.optLong("apkSizeBytes", 0));
             out.put("lastCheckedAt", state.optLong("lastCheckedAt", 0));
-            if (error != null && !error.isEmpty()) {
-                out.put("error", error);
+            out.put("downloadState", downloadState);
+            out.put("downloadPercent", downloadTotalBytes > 0
+                    ? (int) Math.min(100, downloadBytes * 100 / downloadTotalBytes) : 0);
+            out.put("downloadBytes", downloadBytes);
+            out.put("downloadTotalBytes", downloadTotalBytes);
+            if (!downloadError.isEmpty()) {
+                out.put("downloadError", downloadError);
             }
+            String checkError = state.optString("checkError", "");
+            if (!checkError.isEmpty()) {
+                out.put("error", checkError);
+            }
+            out.put("canRequestInstalls", canRequestInstalls());
         } catch (Exception ignored) {
         }
         return out;
+    }
+
+    private boolean canRequestInstalls() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return true;
+        }
+        return appContext.getPackageManager().canRequestPackageInstalls();
+    }
+
+    private void persistDownloadState() {
+        JSONObject state = readStateFile(stateFile);
+        String persistedState = state.optString("downloadState", "");
+        if (STATE_DOWNLOADED.equals(persistedState)
+                && state.has("downloadError")) {
+            downloadState = persistedState;
+            downloadError = state.optString("downloadError", "");
+            return;
+        }
+        try {
+            state.put("downloadState", downloadState);
+            writeStateFile(stateFile, state);
+        } catch (Exception ignored) {
+        }
     }
 
     private String currentVersion() {
@@ -209,6 +361,257 @@ public class UpdateService {
         } catch (Exception e) {
             return "0.1.0";
         }
+    }
+
+    private void notifyUpdateAvailable(JSONObject status) {
+        try {
+            NotificationManager manager = notificationManager();
+            if (manager == null) {
+                return;
+            }
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                    appContext, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("YTMC update available")
+                    .setContentText("Version " + status.optString("latestVersion", "")
+                            + " is ready. Open the app to download and install it.")
+                    .setContentIntent(launchPendingIntent())
+                    .setAutoCancel(true);
+            manager.notify(NOTIFICATION_ID, builder.build());
+        } catch (Exception e) {
+            Log.w(TAG, "APP_UPDATE_NOTIFY_FAILED err=" + e);
+        }
+    }
+
+    private void notifyDownloadProgress() {
+        try {
+            NotificationManager manager = notificationManager();
+            if (manager == null) {
+                return;
+            }
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                    appContext, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle("Downloading YTMC update")
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true);
+            if (downloadTotalBytes > 0) {
+                int percent = (int) Math.min(100, downloadBytes * 100 / downloadTotalBytes);
+                builder.setProgress(100, percent, false);
+                builder.setContentText(percent + "%");
+            } else {
+                builder.setProgress(0, 0, true);
+            }
+            manager.notify(DOWNLOAD_NOTIFICATION_ID, builder.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void notifyDownloadedReady(String version) {
+        try {
+            NotificationManager manager = notificationManager();
+            if (manager == null) {
+                return;
+            }
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                    appContext, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("YTMC update downloaded")
+                    .setContentText("Version " + version
+                            + " is verified and ready. Open the app and tap Install.")
+                    .setContentIntent(launchPendingIntent())
+                    .setAutoCancel(true);
+            manager.notify(NOTIFICATION_ID, builder.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void cancelDownloadNotification() {
+        try {
+            NotificationManager manager = notificationManager();
+            if (manager != null) {
+                manager.cancel(DOWNLOAD_NOTIFICATION_ID);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private NotificationManager notificationManager() {
+        NotificationManager manager = (NotificationManager)
+                appContext.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) {
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT);
+            manager.createNotificationChannel(channel);
+        }
+        return manager;
+    }
+
+    private PendingIntent launchPendingIntent() {
+        Intent intent = appContext.getPackageManager()
+                .getLaunchIntentForPackage(appContext.getPackageName());
+        if (intent == null) {
+            intent = new Intent(Intent.ACTION_VIEW);
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(
+                appContext, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void recordInstallResult(Context context, String newState, String error) {
+        try {
+            File dir = new File(context.getFilesDir(), "data");
+            File stateFile = new File(dir, "app-update.json");
+            synchronized (UpdateService.class) {
+                JSONObject state = readStateFile(stateFile);
+                state.put("downloadState", newState);
+                if (error != null && !error.isEmpty()) {
+                    state.put("downloadError", error);
+                } else {
+                    state.remove("downloadError");
+                }
+                writeStateFile(stateFile, state);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "APP_UPDATE_RECORD_RESULT_FAILED err=" + e);
+        }
+    }
+
+    static void notifyInstallAction(Context context, PendingIntent pending) {
+        try {
+            NotificationManager manager = (NotificationManager)
+                    context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) {
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(new NotificationChannel(
+                        CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("Confirm the YTMC update")
+                    .setContentText("Tap to open the system install confirmation.")
+                    .setContentIntent(pending)
+                    .setAutoCancel(true);
+            manager.notify(NOTIFICATION_ID, builder.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    static void notifyInstalled(Context context) {
+        try {
+            NotificationManager manager = (NotificationManager)
+                    context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) {
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(new NotificationChannel(
+                        CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            Intent launch = context.getPackageManager()
+                    .getLaunchIntentForPackage(context.getPackageName());
+            PendingIntent pending = launch == null ? null : PendingIntent.getActivity(
+                    context, 0, launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("YTMC updated")
+                    .setContentText("Tap to open the updated app.")
+                    .setAutoCancel(true);
+            if (pending != null) {
+                builder.setContentIntent(pending);
+            }
+            manager.notify(NOTIFICATION_ID, builder.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private JSONObject fetchLatestRelease() throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_URL).openConnection();
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(20000);
+        conn.setRequestProperty("User-Agent", "YTMC-Android");
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        try {
+            int code = conn.getResponseCode();
+            InputStream in = code >= 200 && code < 300
+                    ? conn.getInputStream() : conn.getErrorStream();
+            String body = "";
+            if (in != null) {
+                try (InputStream stream = in) {
+                    body = new String(JsonFiles.readAllBytes(stream), StandardCharsets.UTF_8);
+                }
+            }
+            if (code < 200 || code >= 300) {
+                throw new Exception("GitHub returned HTTP " + code);
+            }
+            return new JSONObject(body);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    static JSONObject selectAsset(JSONArray assets, String abi) {
+        if (assets == null) {
+            return null;
+        }
+        JSONObject universal = null;
+        JSONObject first = null;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset == null) {
+                continue;
+            }
+            String name = asset.optString("name", "");
+            if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+                continue;
+            }
+            if (first == null) {
+                first = asset;
+            }
+            if (abi != null && !abi.isEmpty() && name.contains(abi)) {
+                return asset;
+            }
+            boolean sized = name.contains("arm64") || name.contains("x86_64")
+                    || name.contains("x86");
+            if (!sized && universal == null) {
+                universal = asset;
+            }
+        }
+        return universal != null ? universal : first;
+    }
+
+    static String stripDigestPrefix(String digest) {
+        if (digest == null) {
+            return "";
+        }
+        String trimmed = digest.trim();
+        int colon = trimmed.indexOf(':');
+        return colon >= 0 ? trimmed.substring(colon + 1) : trimmed;
+    }
+
+    static String toHex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            out.append(Character.forDigit((b >> 4) & 0xF, 16));
+            out.append(Character.forDigit(b & 0xF, 16));
+        }
+        return out.toString();
+    }
+
+    private static String safeFileName(String name) {
+        String base = name == null ? "" : name.replace('\\', '/');
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0) {
+            base = base.substring(slash + 1);
+        }
+        return base.isEmpty() ? "ytmc-update.apk" : base;
     }
 
     static int compareVersions(String left, String right) {
@@ -256,63 +659,35 @@ public class UpdateService {
         return trimmed;
     }
 
-    private JSONObject fetchLatestRelease() throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_URL).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(20000);
-        conn.setRequestProperty("User-Agent", "YTMC-Android");
-        conn.setRequestProperty("Accept", "application/vnd.github+json");
-        try {
-            int code = conn.getResponseCode();
-            InputStream in = code >= 200 && code < 300
-                    ? conn.getInputStream() : conn.getErrorStream();
-            String body = "";
-            if (in != null) {
-                try (InputStream stream = in) {
-                    body = new String(JsonFiles.readAllBytes(stream), StandardCharsets.UTF_8);
-                }
-            }
-            if (code < 200 || code >= 300) {
-                throw new Exception("GitHub returned HTTP " + code);
-            }
-            return new JSONObject(body);
-        } finally {
-            conn.disconnect();
-        }
-    }
-
-    private synchronized JSONObject loadState() {
-        if (cachedState != null) {
-            return cachedState;
-        }
+    private static JSONObject readStateFile(File file) {
         JSONObject state = new JSONObject();
         try {
-            String raw = JsonFiles.readIfExists(stateFile);
+            String raw = JsonFiles.readIfExists(file);
             if (raw != null && !raw.trim().isEmpty()) {
                 state = new JSONObject(raw);
             }
         } catch (Exception ignored) {
         }
-        cachedState = state;
         return state;
     }
 
-    private void saveState(JSONObject state) {
-        cachedState = state;
-        try {
-            File tmp = new File(stateFile.getParentFile(), stateFile.getName() + ".tmp");
-            try (OutputStream out = new FileOutputStream(tmp)) {
+    private static void writeStateFile(File file, JSONObject state) throws Exception {
+        File parent = file.getParentFile();
+        if (parent == null) {
+            throw new Exception("State file has no parent directory.");
+        }
+        //noinspection ResultOfMethodCallIgnored
+        parent.mkdirs();
+        File tmp = new File(parent, file.getName() + ".tmp");
+        try (OutputStream out = new FileOutputStream(tmp)) {
+            out.write(state.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        if (!tmp.renameTo(file)) {
+            try (OutputStream out = new FileOutputStream(file)) {
                 out.write(state.toString().getBytes(StandardCharsets.UTF_8));
             }
-            if (!tmp.renameTo(stateFile)) {
-                try (OutputStream out = new FileOutputStream(stateFile)) {
-                    out.write(state.toString().getBytes(StandardCharsets.UTF_8));
-                }
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "APP_UPDATE_STATE_SAVE_FAILED err=" + e);
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
         }
     }
 }

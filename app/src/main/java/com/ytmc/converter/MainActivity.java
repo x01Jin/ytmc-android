@@ -171,6 +171,21 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean openUnknownSourcesSettings() {
+            try {
+                Intent intent = new Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                intent.setData(Uri.parse("package:" + getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return true;
+            } catch (Exception e) {
+                Log.w(TAG, "openUnknownSourcesSettings failed: " + e);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public boolean openExternalUrl(String url) {
             if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
                 return false;

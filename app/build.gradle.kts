@@ -12,8 +12,12 @@ android {
         targetSdk = 35
         versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 1
         versionName = providers.gradleProperty("appVersionName").orNull ?: "0.1.0"
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+        // AGP rejects abiFilters together with ABI splits, so the
+        // filter only applies to non-split builds.
+        if (!project.hasProperty("releaseSplits")) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
         }
     }
 
@@ -40,6 +44,20 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Per-ABI release APKs: phones download only their own
+            // architecture instead of the universal binary. Enabled
+            // via -PreleaseSplits so the first release carrying the
+            // new in-app updater stays universal-only: installs still
+            // on the old updater pick the first APK asset, and a
+            // split-first asset list could hand them the wrong ABI.
+            splits {
+                abi {
+                    isEnable = project.hasProperty("releaseSplits")
+                    reset()
+                    include("arm64-v8a", "x86_64")
+                    isUniversalApk = false
+                }
+            }
             signingConfig = if (signingConfigs.getByName("release").storeFile != null) {
                 signingConfigs.getByName("release")
             } else {
@@ -73,6 +91,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.core:core:1.13.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }
 
 // androidx.core 1.13.1 pulls kotlin-stdlib 1.8.22 (which merged the

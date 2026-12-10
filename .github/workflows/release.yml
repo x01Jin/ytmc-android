@@ -111,14 +111,20 @@ jobs:
             -PappVersionCode="$APP_VERSION_CODE" \
             --stacktrace
 
-      - name: Name APK and checksum
+      - name: Name APKs and checksums
         run: |
           mkdir -p dist-assets
-          cp app/build/outputs/apk/release/app-release.apk \
-            "dist-assets/ytmc-${{ github.ref_name }}.apk"
+          for apk in app/build/outputs/apk/release/*.apk; do
+            base="$(basename "$apk")"
+            abi="$(echo "$base" | sed -E 's/^app-(.*)-release\.apk$/\1/')"
+            if [ "$abi" = "$base" ] || [ "$abi" = "release" ]; then
+              abi="universal"
+            fi
+            cp "$apk" "dist-assets/ytmc-${{ github.ref_name }}-$abi.apk"
+          done
           cd dist-assets
-          sha256sum "ytmc-${{ github.ref_name }}.apk" \
-            > "ytmc-${{ github.ref_name }}.apk.sha256"
+          sha256sum *.apk > checksums.txt
+          ls -la
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
@@ -134,8 +140,8 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist-assets/ytmc-${{ github.ref_name }}.apk
-            dist-assets/ytmc-${{ github.ref_name }}.apk.sha256
+            dist-assets/*.apk
+            dist-assets/checksums.txt
           body: |
             YTMC Android ${{ github.ref_name }}
 

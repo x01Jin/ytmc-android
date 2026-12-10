@@ -482,15 +482,27 @@ public class ApiRouter {
                 return okData(updateService.status(true));
             }
             if (method.equals("POST") && path.equals("/api/app-update/download")) {
+                boolean started = updateService.startDownload();
+                JSONObject out = new JSONObject();
+                out.put("success", true);
+                out.put("started", started);
+                return new ApiResponse(200, out.toString());
+            }
+            if (method.equals("POST") && path.equals("/api/app-update/cancel-download")) {
+                updateService.cancelDownload();
+                JSONObject out = new JSONObject();
+                out.put("success", true);
+                return new ApiResponse(200, out.toString());
+            }
+            if (method.equals("POST") && path.equals("/api/app-update/install")) {
                 try {
-                    long downloadId = updateService.download();
+                    updateService.installDownloaded();
                     JSONObject out = new JSONObject();
                     out.put("success", true);
-                    out.put("downloadId", downloadId);
                     return new ApiResponse(200, out.toString());
                 } catch (Exception e) {
                     return error(500, e.getMessage() != null ? e.getMessage()
-                            : "Could not start the update download.");
+                            : "Could not start the update install.");
                 }
             }
             return error(404, "API endpoint not found");

@@ -1,0 +1,38 @@
+# Changelog
+
+Format follows Keep a Changelog loosely. Versions are date-independent;
+the tag on GitHub is the source of truth.
+
+## [Unreleased]
+
+- In-app updater rework: streaming download with progress, SHA-256
+  verification, PackageInstaller session installs. The first release
+  with the new updater ships a universal APK on purpose so installs
+  still running the old updater migrate safely. ABI split APKs
+  follow in the next release (`-PreleaseSplits` in release.yml).
+
+## [0.1.1] - 2026-12-10
+
+Signed with the project's permanent release key for the first time.
+Testers on 0.1.0 reinstall once; updates after this version install
+in place.
+
+- Self-healing downloads: a YouTube sign-in refusal now updates the
+  yt-dlp engine and retries the conversion once. Engine update
+  failures retry within an hour instead of hiding for 24 hours.
+- Picker-first library folder setting with an active-folder card
+  (name, storage, file count, total size) and friendly folder names
+  in the status bar.
+- Launcher icon from the project artwork, adaptive and round variants.
+- Blocking CI gates: unit tests and lint errors fail the build.
+- Fixed newer-API calls that would crash on older Android versions,
+  and a timestamp parser that counted hours as seconds.
+- Repository protections, MIT license, contribution and security
+  docs, issue and pull request templates, CodeQL scanning.
+
+## [0.1.0] - 2026-12-09
+
+- First public tester release: conversion, library indexing and
+  editing (trim, tags, advanced), session cookies, history, SAF
+  folder output, in-app update detection, GitHub Actions CI and
+  tag-triggered releases. Signed with a CI-generated key.

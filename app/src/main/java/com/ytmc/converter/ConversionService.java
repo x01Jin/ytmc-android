@@ -171,7 +171,14 @@ public class ConversionService {
             String displayFileName = buildDisplayFileName(rawAuthor, rawTitle, extLabel);
             JSONObject job = jobManager.createJob(
                     jobId, parsed.videoId, rawTitle, rawAuthor, thumbnail, format, bitrate);
-            ConversionForegroundService.start(appContext, rawTitle, "Initializing conversion job…", 0);
+            try {
+                ConversionForegroundService.start(appContext, rawTitle, "Initializing conversion job…", 0);
+            } catch (Exception serviceError) {
+                // Android refuses foreground-service starts from the
+                // background. The conversion still runs in-process;
+                // only the persistent notification is missing.
+                Log.w(TAG, "FGS_START_DENIED err=" + serviceError);
+            }
             acquireWakeLock();
             handedOff = true;
             watchdogFutures.put(jobId, watchdog.schedule(() -> {
@@ -287,16 +294,41 @@ public class ConversionService {
         }
     }
 
-    private File downloadRaw(String jobId, String canonicalUrl, File workDir) throws Exception {
-        YoutubeDLRequest request = new YoutubeDLRequest(canonicalUrl);
-        request.addOption("--no-playlist");
-        request.addOption("--newline");
-        request.addOption("-f", "ba/b");
-        request.addOption("-o", new File(workDir, jobId + ".%(ext)s").getAbsolutePath());
-        String cookiesPath = cookieService.getCookiesPath();
-        if (cookiesPath != null) {
-            request.addOption("--cookies", cookiesPath);
+    static boolean isSignInChallenge(String message) {
+        return message != null && BOT_PATTERN.matcher(message).find();
+    }
+
+    private static String exceptionText(Throwable error) {
+        StringBuilder out = new StringBuilder(String.valueOf(error));
+        Throwable cause = error.getCause();
+        while (cause != null) {
+            out.append(" | ").append(cause);
+            cause = cause.getCause();
         }
+        return out.toString();
+    }
+
+    private void updateCoreOnce(String jobId) {
+        update(jobId, JobManager.patch(
+                "stageMessage",
+                "YouTube refused the download. Updating the download engine and retrying..."));
+        try {
+            YoutubeDL.getInstance().updateYoutubeDL(
+                    appContext, YoutubeDL.UpdateChannel._STABLE);
+            File successStamp = new File(
+                    new File(appContext.getFilesDir(), "data"), "yt-dlp-update-success.txt");
+            try {
+                JsonFiles.atomicWrite(successStamp, String.valueOf(System.currentTimeMillis()));
+            } catch (Exception ignored) {
+            }
+            Log.w(TAG, "CORE_UPDATED_AFTER_REFUSAL version="
+                    + YoutubeDL.getInstance().versionName(appContext));
+        } catch (Exception e) {
+            Log.w(TAG, "CORE_UPDATE_AFTER_REFUSAL_FAILED err=" + e);
+        }
+    }
+
+    private void executeDownload(YoutubeDLRequest request, String jobId) throws Exception {
         YoutubeDL.getInstance().execute(request, jobId, (percent, downloaded, eta) -> {
             // Library reports -1 while total size is unknown; desktop
             // parses NN% from stdout and never goes negative.
@@ -311,6 +343,37 @@ public class ConversionService {
             }
             return kotlin.Unit.INSTANCE;
         });
+    }
+
+    private File downloadRaw(String jobId, String canonicalUrl, File workDir) throws Exception {
+        YoutubeDLRequest request = new YoutubeDLRequest(canonicalUrl);
+        request.addOption("--no-playlist");
+        request.addOption("--newline");
+        request.addOption("-f", "ba/b");
+        request.addOption("-o", new File(workDir, jobId + ".%(ext)s").getAbsolutePath());
+        String cookiesPath = cookieService.getCookiesPath();
+        if (cookiesPath != null) {
+            request.addOption("--cookies", cookiesPath);
+        }
+        try {
+            executeDownload(request, jobId);
+        } catch (Exception firstError) {
+            boolean cancelled = false;
+            try {
+                checkCancelled(jobId);
+            } catch (Exception cancelledError) {
+                cancelled = true;
+            }
+            if (cancelled || !isSignInChallenge(exceptionText(firstError))) {
+                throw firstError;
+            }
+            // YouTube refused this core mid-download. Refreshing the
+            // engine and retrying once turns a dead-end error screen
+            // into a self-healing conversion for non-technical users.
+            updateCoreOnce(jobId);
+            checkCancelled(jobId);
+            executeDownload(request, jobId);
+        }
         checkCancelled(jobId);
         File[] files = workDir.listFiles();
         if (files != null) {

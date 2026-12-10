@@ -246,6 +246,32 @@ public class MainActivity extends Activity {
                 + " filesDir=" + getFilesDir().getAbsolutePath());
     }
 
+    static boolean shouldAttemptCoreUpdate(long nowMs, long lastAttemptMs, long lastSuccessMs) {
+        if (lastSuccessMs > 0 && nowMs - lastSuccessMs < 86400000L) {
+            return false;
+        }
+        return lastAttemptMs <= 0 || nowMs - lastAttemptMs >= 3600000L;
+    }
+
+    private static long readStampMs(File stamp) {
+        String raw = JsonFiles.readIfExists(stamp);
+        if (raw == null) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private static void writeStampMs(File stamp, long valueMs) {
+        try (java.io.FileWriter w = new java.io.FileWriter(stamp, false)) {
+            w.write(String.valueOf(valueMs));
+        } catch (Exception ignored) {
+        }
+    }
+
     private void initYtDlp() {
         new Thread(() -> {
             try {
@@ -275,36 +301,31 @@ public class MainActivity extends Activity {
                         break;
                     }
                 }
-                // GitHub API rate-limits unauthenticated callers per IP
-                // (observed 2026-12-09: releases/latest returns 403 rate
-                // limit exceeded for this network and the library maps it
-                // to FileNotFoundException). The update mechanism itself
-                // succeeded in Spike 1 under quota. Attempt at most once
-                // per 24h so repeated launches do not worsen the limit.
-                File stamp = new File(new File(getFilesDir(), "data"), "yt-dlp-update-check.txt");
-                long lastAttempt = 0;
-                String stampRaw = JsonFiles.readIfExists(stamp);
-                if (stampRaw != null) {
-                    try {
-                        lastAttempt = Long.parseLong(stampRaw.trim());
-                    } catch (Exception ignored) {
-                    }
-                }
+                // GitHub rate-limits unauthenticated callers per IP
+                // (observed: releases/latest returns 403 under quota).
+                // Success and attempt stamps are separate: a success
+                // throttles for 24h, a failure only for 1h, so a stale
+                // core recovers the same day instead of hiding behind
+                // one failed attempt. See shouldAttemptCoreUpdate.
+                File dataDir = new File(getFilesDir(), "data");
+                File attemptStamp = new File(dataDir, "yt-dlp-update-check.txt");
+                File successStamp = new File(dataDir, "yt-dlp-update-success.txt");
+                long lastAttempt = readStampMs(attemptStamp);
+                long lastSuccess = readStampMs(successStamp);
                 long nowMs = System.currentTimeMillis();
-                if (lastAttempt > 0 && nowMs - lastAttempt < 86400000L) {
-                    Log.w(TAG, "YTDLP_UPDATE_SKIPPED_RECENT ageMs=" + (nowMs - lastAttempt));
+                if (!shouldAttemptCoreUpdate(nowMs, lastAttempt, lastSuccess)) {
+                    Log.w(TAG, "YTDLP_UPDATE_SKIPPED attemptAgeMs=" + (nowMs - lastAttempt)
+                            + " successAgeMs=" + (nowMs - lastSuccess));
                 } else {
-                    try (java.io.FileWriter w = new java.io.FileWriter(stamp, false)) {
-                        w.write(String.valueOf(nowMs));
-                    } catch (Exception ignored) {
-                    }
+                    writeStampMs(attemptStamp, nowMs);
                     try {
                         Object status = YoutubeDL.getInstance().updateYoutubeDL(
                                 MainActivity.this, YoutubeDL.UpdateChannel._STABLE);
+                        writeStampMs(successStamp, System.currentTimeMillis());
                         Log.w(TAG, "YTDLP_UPDATE status=" + status
                                 + " version=" + YoutubeDL.getInstance().versionName(MainActivity.this));
                     } catch (Exception updateError) {
-                        Log.e(TAG, "YTDLP_UPDATE_FAILED attempt=1", updateError);
+                        Log.e(TAG, "YTDLP_UPDATE_FAILED", updateError);
                     }
                 }
             } catch (Exception e) {

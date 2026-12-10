@@ -130,6 +130,16 @@ public class UpdateService {
         downloadTotalBytes = state.optLong("apkSizeBytes", 0);
         downloadError = "";
         downloadCancelled = false;
+        File updateDir = new File(appContext.getCacheDir(), "update");
+        File[] staleApks = updateDir.listFiles();
+        if (staleApks != null) {
+            for (File stale : staleApks) {
+                if (stale.isFile()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    stale.delete();
+                }
+            }
+        }
         final String expectedDigest = stripDigestPrefix(state.optString("apkDigest", ""));
         final String finalName = safeFileName(apkName);
         Thread thread = new Thread(() -> runDownload(apkUrl, finalName, expectedDigest),
@@ -296,7 +306,56 @@ public class UpdateService {
         }
     }
 
+    static boolean isStaleDownloadState(String persistedState, String latestVersion,
+                                        String currentVersion) {
+        if (!STATE_INSTALLED.equals(persistedState)
+                && !STATE_DOWNLOADED.equals(persistedState)
+                && !STATE_ERROR.equals(persistedState)) {
+            return false;
+        }
+        if (latestVersion == null || latestVersion.isEmpty()
+                || currentVersion == null || currentVersion.isEmpty()) {
+            return false;
+        }
+        return compareVersions(latestVersion, currentVersion) <= 0;
+    }
+
+    private void reconcileInstalledState(JSONObject state) {
+        String persistedState = state.optString("downloadState", "");
+        if (!isStaleDownloadState(persistedState, state.optString("latestVersion", ""),
+                currentVersion())) {
+            return;
+        }
+        String downloadedPath = state.optString("downloadedPath", "");
+        if (!downloadedPath.isEmpty()) {
+            //noinspection ResultOfMethodCallIgnored
+            new File(downloadedPath).delete();
+        }
+        File updateDir = new File(appContext.getCacheDir(), "update");
+        File[] leftovers = updateDir.listFiles();
+        if (leftovers != null) {
+            for (File leftover : leftovers) {
+                if (leftover.isFile()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    leftover.delete();
+                }
+            }
+        }
+        downloadState = STATE_IDLE;
+        downloadBytes = 0;
+        downloadTotalBytes = 0;
+        downloadError = "";
+        state.remove("downloadState");
+        state.remove("downloadedPath");
+        state.remove("downloadError");
+        try {
+            writeStateFile(stateFile, state);
+        } catch (Exception ignored) {
+        }
+    }
+
     private JSONObject buildStatus(JSONObject state) {
+        reconcileInstalledState(state);
         // The install receiver runs outside this instance and records
         // its result in the state file; adopt terminal states from
         // disk so the panel does not stay stuck on "installing".

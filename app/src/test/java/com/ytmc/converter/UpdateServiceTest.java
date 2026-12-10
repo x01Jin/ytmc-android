@@ -1,6 +1,7 @@
 package com.ytmc.converter;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -66,6 +67,17 @@ public class UpdateServiceTest {
         assertEquals("ab12", UpdateService.stripDigestPrefix("ab12"));
         assertEquals("", UpdateService.stripDigestPrefix(null));
         assertEquals("00ff", UpdateService.toHex(new byte[]{0, (byte) 0xff}));
+    }
+
+    @Test
+    public void staleDownloadStateClearsOnceVersionReached() {
+        assertTrue(UpdateService.isStaleDownloadState("installed", "0.1.5", "0.1.5"));
+        assertTrue(UpdateService.isStaleDownloadState("downloaded", "0.1.4", "0.1.5"));
+        assertTrue(UpdateService.isStaleDownloadState("error", "0.1.5", "0.1.6"));
+        assertFalse(UpdateService.isStaleDownloadState("downloaded", "0.1.6", "0.1.5"));
+        assertFalse(UpdateService.isStaleDownloadState("downloading", "0.1.5", "0.1.5"));
+        assertFalse(UpdateService.isStaleDownloadState("installed", "", "0.1.5"));
+        assertFalse(UpdateService.isStaleDownloadState("idle", "0.1.5", "0.1.5"));
     }
 
     @Test

@@ -120,6 +120,7 @@ public class MainActivity extends Activity {
             Log.e(TAG, "Local server failed to start", e);
         }
         new Thread(() -> updateService.checkOnLaunch()).start();
+        new Thread(this::sweepStaleCache).start();
     }
 
     private static final int REQUEST_PICK_DIRECTORY = 4201;
@@ -349,6 +350,46 @@ public class MainActivity extends Activity {
                 Log.e(TAG, "YTDLP_FAIL", e);
             }
         }).start();
+    }
+
+    private void sweepStaleCache() {
+        try {
+            long cutoffMs = System.currentTimeMillis() - 7L * 24 * 3600 * 1000;
+            int[] counts = new int[1];
+            long[] freed = new long[1];
+            sweepDir(getCacheDir(), cutoffMs, counts, freed);
+            Log.w(TAG, "CACHE_SWEEP deleted=" + counts[0] + " freedBytes=" + freed[0]);
+        } catch (Exception e) {
+            Log.w(TAG, "CACHE_SWEEP_FAILED err=" + e);
+        }
+    }
+
+    private void sweepDir(File dir, long cutoffMs, int[] counts, long[] freed) {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (child.isDirectory()) {
+                // The update directory is owned by UpdateService,
+                // which sweeps it on download start and reconcile.
+                if ("update".equals(child.getName())) {
+                    continue;
+                }
+                sweepDir(child, cutoffMs, counts, freed);
+                File[] remaining = child.listFiles();
+                if (remaining != null && remaining.length == 0) {
+                    //noinspection ResultOfMethodCallIgnored
+                    child.delete();
+                }
+            } else if (child.lastModified() < cutoffMs) {
+                long length = child.length();
+                if (child.delete()) {
+                    counts[0]++;
+                    freed[0] += length;
+                }
+            }
+        }
     }
 
     private void initFfmpeg() {

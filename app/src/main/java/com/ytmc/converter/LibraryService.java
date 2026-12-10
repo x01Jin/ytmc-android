@@ -431,6 +431,9 @@ public class LibraryService {
             }
             String newStored = SafFiles.copyIntoDownloads(
                     appContext, settingsService.getDownloadsDir(), tempOut, fileName);
+            newStored = SafFiles.renameStored(appContext,
+                    settingsService.getDownloadsDir(), newStored, fileName);
+            fileName = SafFiles.storedName(appContext, newStored, fileName);
             long size = SafFiles.storedSize(appContext, newStored);
             JSONObject result = new JSONObject();
             result.put("filePath", newStored);
@@ -478,8 +481,6 @@ public class LibraryService {
         String bitrate = body.has("bitrate") && !body.isNull("bitrate")
                 ? body.optString("bitrate", "native") : "native";
 
-        AudioProbe.ProbeResult before = AudioProbe.probe(
-                appContext, target.storedPath, target.fileName);
         File tempIn = null;
         File coverTemp = null;
         File tempOut = new File(appContext.getCacheDir(),
@@ -487,12 +488,14 @@ public class LibraryService {
         try {
             File input = localInput(target.storedPath, target.fileName);
             tempIn = target.storedPath.startsWith("content://") ? input : null;
+            AudioProbe.ProbeResult before = AudioProbe.probe(
+                    appContext, input.getAbsolutePath(), target.fileName);
             boolean coverOk = false;
             if (before.hasCover && !nextFormat.equals("wav")) {
                 coverTemp = new File(appContext.getCacheDir(),
                         "edit-cover-" + UUID.randomUUID() + ".jpg");
                 coverOk = AudioProbe.extractArtwork(
-                        appContext, target.storedPath, target.fileName, coverTemp);
+                        appContext, input.getAbsolutePath(), target.fileName, coverTemp);
             }
             boolean coverDropped = before.hasCover && !coverOk;
             StringBuilder cmd = new StringBuilder();
@@ -531,11 +534,14 @@ public class LibraryService {
             if (!newStored.equals(oldPath)) {
                 SafFiles.deleteStored(appContext, oldPath);
             }
+            newStored = SafFiles.renameStored(appContext, downloadsDir, newStored, displayName);
+            currentName = SafFiles.storedName(appContext, newStored, currentName);
             long size = SafFiles.storedSize(appContext, newStored);
             if (size < 0) {
                 size = tempOut.length();
             }
-            AudioProbe.ProbeResult after = AudioProbe.probe(appContext, newStored, currentName);
+            AudioProbe.ProbeResult after = AudioProbe.probe(
+                    appContext, tempOut.getAbsolutePath(), currentName);
             JSONObject mergedTags = new JSONObject();
             if (target.tags != null) {
                 copyKeys(target.tags, mergedTags);
@@ -621,6 +627,7 @@ public class LibraryService {
         boolean coverDropped = false;
         String coverDropReason = null;
         boolean taggedWithCover = false;
+        long applyStartMs = System.currentTimeMillis();
         try {
             File input = localInput(target.storedPath, target.fileName);
             tempIn = target.storedPath.startsWith("content://") ? input : null;
@@ -631,12 +638,12 @@ public class LibraryService {
                     coverTemp = downloadCoverTemp(coverUrl);
                 } else {
                     AudioProbe.ProbeResult existing = AudioProbe.probe(
-                            appContext, target.storedPath, target.fileName);
+                            appContext, input.getAbsolutePath(), target.fileName);
                     if (existing.hasCover) {
                         File extracted = new File(appContext.getCacheDir(),
                                 "tag-keep-" + UUID.randomUUID() + ".jpg");
                         if (AudioProbe.extractArtwork(
-                                appContext, target.storedPath, target.fileName, extracted)) {
+                                appContext, input.getAbsolutePath(), target.fileName, extracted)) {
                             coverTemp = extracted;
                         }
                     }
@@ -674,6 +681,10 @@ public class LibraryService {
             if (!newStored.equals(oldPath)) {
                 SafFiles.deleteStored(appContext, oldPath);
             }
+            // SAF dedupes the copy while the old file exists; now
+            // that it is gone, normalize the name back to displayName.
+            newStored = SafFiles.renameStored(appContext, downloadsDir, newStored, displayName);
+            finalName = SafFiles.storedName(appContext, newStored, finalName);
             long size = SafFiles.storedSize(appContext, newStored);
             if (size < 0) {
                 size = tempOut.length();
@@ -735,6 +746,8 @@ public class LibraryService {
                 jobObject.put("tags", storedTags);
             }
 
+            Log.w(TAG, "applyTags done ms=" + (System.currentTimeMillis() - applyStartMs)
+                    + " coverDropped=" + coverDropped + " finalName=" + finalName);
             JSONObject envelope = new JSONObject();
             envelope.put("message", coverDropped
                     ? "Tags saved, but cover art was dropped (" + coverDropReason

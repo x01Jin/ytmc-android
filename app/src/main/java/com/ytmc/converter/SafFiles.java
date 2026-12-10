@@ -3,6 +3,7 @@ package com.ytmc.converter;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.DocumentsContract;
 
 import androidx.documentfile.provider.DocumentFile;
@@ -171,6 +172,74 @@ public final class SafFiles {
             return false;
         }
         return new File(storedPath).exists();
+    }
+
+    public static String storedName(Context context, String storedPath, String fallback) {
+        try {
+            if (storedPath.startsWith("content://")) {
+                DocumentFile doc = DocumentFile.fromSingleUri(context, Uri.parse(storedPath));
+                String name = doc == null ? null : doc.getName();
+                return name == null || name.isEmpty() ? fallback : name;
+            }
+            String name = new File(storedPath).getName();
+            return name.isEmpty() ? fallback : name;
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    /**
+     * Renames a stored file to desiredName when that name is free in
+     * the folder. SAF providers auto-dedupe a copy created while the
+     * old file still exists ("name (1).ext"); callers copy first and
+     * delete the old file, then normalize the name here. Returns the
+     * possibly new stored path.
+     */
+    public static String renameStored(Context context, String downloadsDir,
+                                      String storedPath, String desiredName) {
+        try {
+            String actual = storedName(context, storedPath, "");
+            if (desiredName == null || desiredName.isEmpty() || desiredName.equals(actual)) {
+                return storedPath;
+            }
+            if (isSafUri(downloadsDir)) {
+                DocumentFile tree = DocumentFile.fromTreeUri(context, Uri.parse(downloadsDir));
+                if (tree == null || !tree.exists()) {
+                    return storedPath;
+                }
+                for (DocumentFile child : tree.listFiles()) {
+                    if (desiredName.equals(child.getName())) {
+                        return storedPath;
+                    }
+                }
+                Uri docUri = Uri.parse(storedPath);
+                Uri renamed = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    renamed = DocumentsContract.renameDocument(
+                            context.getContentResolver(), docUri, desiredName);
+                }
+                if (renamed == null) {
+                    DocumentFile doc = DocumentFile.fromSingleUri(context, docUri);
+                    if (doc == null || !doc.renameTo(desiredName)) {
+                        return storedPath;
+                    }
+                }
+                for (DocumentFile child : tree.listFiles()) {
+                    if (desiredName.equals(child.getName())) {
+                        return child.getUri().toString();
+                    }
+                }
+                return storedPath;
+            }
+            File src = new File(storedPath);
+            File dest = new File(src.getParentFile(), desiredName);
+            if (dest.exists()) {
+                return storedPath;
+            }
+            return src.renameTo(dest) ? dest.getAbsolutePath() : storedPath;
+        } catch (Exception e) {
+            return storedPath;
+        }
     }
 
     private static String mimeForName(String name) {

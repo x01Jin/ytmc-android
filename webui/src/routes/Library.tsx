@@ -413,7 +413,7 @@ export function LibraryRoute() {
         >
           <Suspense fallback={null}>
             <LibraryEditPanel
-              key={`${editingRecord.jobId}:${editingRecord.fileName}:${editingRecord.fileSizeBytes}`}
+              key={editingRecord.jobId}
               record={editingRecord}
               onEdited={() => handleEdited(editingRecord.jobId)}
               onClose={() => setEditingId(null)}

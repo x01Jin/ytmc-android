@@ -33,20 +33,6 @@ export function TagPane() {
 
   return (
     <div className="min-w-0 space-y-2">
-      {notice && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
-        >
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
-          {error}
-        </p>
-      )}
       <TagEditor
         key={`${record.jobId}:${record.fileName}:${record.fileSizeBytes}:${savedCount}`}
         initialTags={{
@@ -71,6 +57,20 @@ export function TagPane() {
         isSavingToFile={isSaving}
         mode="post-convert"
       />
+      {notice && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="border-2 border-px-ok bg-px-bg p-2.5 text-sm text-px-ok"
+        >
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

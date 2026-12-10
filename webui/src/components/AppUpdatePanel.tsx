@@ -29,7 +29,10 @@ export function AppUpdatePanel() {
   }, []);
 
   useEffect(() => {
-    const active = status !== null && ACTIVE_STATES.has(status.downloadState);
+    const active =
+      status !== null &&
+      (ACTIVE_STATES.has(status.downloadState) ||
+        (status.downloadState === 'downloaded' && !status.canRequestInstalls));
     if (!active) {
       if (pollRef.current !== null) {
         window.clearInterval(pollRef.current);
@@ -150,11 +153,7 @@ export function AppUpdatePanel() {
           Update installed. Reopen the app on the new version.
         </p>
       )}
-      {status?.downloadError && (
-        <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
-          {status.downloadError}
-        </p>
-      )}
+      {status?.downloadError && <p className="text-sm text-px-dim">{status.downloadError}</p>}
       {loadError && (
         <p role="alert" className="border-2 border-px-err bg-px-bg p-2.5 text-sm text-px-err">
           {loadError}
@@ -226,5 +225,35 @@ export function AppUpdatePanel() {
         )}
       </div>
     </section>
+  );
+}
+
+export function UpdatePill({ onOpen }: { onOpen: () => void }) {
+  const [status, setStatus] = useState<AppUpdateStatus | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    ApiClient.getAppUpdateStatus()
+      .then(next => {
+        if (!cancelled) {
+          setStatus(next);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!status?.updateAvailable) {
+    return null;
+  }
+  const downloaded = status.downloadState === 'downloaded';
+  return (
+    <button type="button" className="px-btn px-btn-primary text-xs" onClick={onOpen}>
+      {downloaded
+        ? `Install update ${status.latestVersion}`
+        : `Update ${status.latestVersion} available`}
+    </button>
   );
 }

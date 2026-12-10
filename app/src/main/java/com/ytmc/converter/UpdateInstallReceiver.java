@@ -16,9 +16,24 @@ import android.util.Log;
 public class UpdateInstallReceiver extends BroadcastReceiver {
 
     private static final String TAG = "YtmcUpdate";
+    public static final String ACTION_INSTALL_TRIGGER =
+            "com.ytmc.converter.action.INSTALL_TRIGGER";
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (ACTION_INSTALL_TRIGGER.equals(intent.getAction())) {
+            try {
+                UpdateService service = new UpdateService(
+                        context.getApplicationContext(),
+                        new java.io.File(context.getFilesDir(), "data"));
+                service.installDownloaded();
+            } catch (Exception e) {
+                Log.w(TAG, "INSTALL_TRIGGER_FAILED err=" + e);
+                UpdateService.recordInstallResult(context, "downloaded",
+                        UpdateService.userFacingInstallError(String.valueOf(e.getMessage())));
+            }
+            return;
+        }
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
         String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         Log.w(TAG, "INSTALL_STATUS status=" + status + " message=" + message);

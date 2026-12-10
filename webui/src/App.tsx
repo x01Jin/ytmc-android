@@ -9,6 +9,7 @@ import {
   TitleBar,
   useHashRoute,
 } from './components/AppShell';
+import { UpdatePill } from './components/AppUpdatePanel';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ConvertRoute } from './routes/Convert';
 import {
@@ -95,7 +96,14 @@ function ShellChrome() {
 
   return (
     <AppShell>
-      <TitleBar>{route !== 'settings' && <UpdateNotice />}</TitleBar>
+      <TitleBar>
+        {route !== 'settings' && (
+          <>
+            <UpdateNotice />
+            <UpdatePill onOpen={() => navigate('settings')} />
+          </>
+        )}
+      </TitleBar>
       <ShellMain>
         <SideNav route={route} onNavigate={navigate} />
         <ShellContent>

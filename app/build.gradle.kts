@@ -55,7 +55,10 @@ android {
                     isEnable = project.hasProperty("releaseSplits")
                     reset()
                     include("arm64-v8a", "x86_64")
-                    isUniversalApk = false
+                    // Keep a universal APK beside the splits so any
+                    // install still on an older updater has a safe
+                    // asset to pick.
+                    isUniversalApk = true
                 }
             }
             signingConfig = if (signingConfigs.getByName("release").storeFile != null) {

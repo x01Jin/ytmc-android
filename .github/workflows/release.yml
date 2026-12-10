@@ -109,6 +109,7 @@ jobs:
           ./gradlew :app:assembleRelease \
             -PappVersionName="$APP_VERSION_NAME" \
             -PappVersionCode="$APP_VERSION_CODE" \
+            -PreleaseSplits \
             --stacktrace
 
       - name: Name APKs and checksums

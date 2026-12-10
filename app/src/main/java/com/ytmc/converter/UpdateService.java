@@ -156,6 +156,10 @@ public class UpdateService {
         if (apk == null || !apk.exists()) {
             throw new Exception("No downloaded update is ready to install.");
         }
+        if (!canRequestInstalls()) {
+            throw new Exception("Install permission is not allowed yet. "
+                    + "Tap Allow Installs for This App first.");
+        }
         PackageInstaller installer = appContext.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -199,6 +203,11 @@ public class UpdateService {
                     + " error=" + status.optString("error", ""));
             if (fresh && status.optBoolean("updateAvailable", false)) {
                 notifyUpdateAvailable(status);
+                if (isOnUnmeteredNetwork()) {
+                    // WiFi only: fetch quietly so the update is ready
+                    // to install before the user even opens Settings.
+                    startDownload();
+                }
             }
         } catch (Exception e) {
             Log.w(TAG, "APP_UPDATE_CHECK_FAILED err=" + e);
@@ -295,7 +304,7 @@ public class UpdateService {
         if (STATE_DOWNLOADED.equals(persistedState) || STATE_ERROR.equals(persistedState)
                 || STATE_INSTALLED.equals(persistedState)) {
             downloadState = persistedState;
-            downloadError = state.optString("downloadError", "");
+            downloadError = userFacingInstallError(state.optString("downloadError", ""));
             if (STATE_DOWNLOADED.equals(persistedState)) {
                 downloadBytes = downloadTotalBytes;
             }
@@ -343,7 +352,7 @@ public class UpdateService {
         if (STATE_DOWNLOADED.equals(persistedState)
                 && state.has("downloadError")) {
             downloadState = persistedState;
-            downloadError = state.optString("downloadError", "");
+            downloadError = userFacingInstallError(state.optString("downloadError", ""));
             return;
         }
         try {
@@ -417,12 +426,49 @@ public class UpdateService {
                     appContext, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle("YTMC update downloaded")
-                    .setContentText("Version " + version
-                            + " is verified and ready. Open the app and tap Install.")
-                    .setContentIntent(launchPendingIntent())
                     .setAutoCancel(true);
+            if (canRequestInstalls()) {
+                builder.setContentText("Version " + version
+                        + " is verified and ready. Tap to install it now.");
+                builder.setContentIntent(installTriggerPendingIntent());
+            } else {
+                builder.setContentText("Version " + version
+                        + " is verified and ready. Open the app to allow installs and tap Install.");
+                builder.setContentIntent(launchPendingIntent());
+            }
             manager.notify(NOTIFICATION_ID, builder.build());
         } catch (Exception ignored) {
+        }
+    }
+
+    private PendingIntent installTriggerPendingIntent() {
+        Intent intent = new Intent(appContext, UpdateInstallReceiver.class);
+        intent.setAction(UpdateInstallReceiver.ACTION_INSTALL_TRIGGER);
+        return PendingIntent.getBroadcast(
+                appContext, 1, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private boolean isOnUnmeteredNetwork() {
+        try {
+            android.net.ConnectivityManager connectivity =
+                    (android.net.ConnectivityManager)
+                            appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (connectivity == null) {
+                return false;
+            }
+            android.net.Network network = connectivity.getActiveNetwork();
+            if (network == null) {
+                return false;
+            }
+            android.net.NetworkCapabilities caps =
+                    connectivity.getNetworkCapabilities(network);
+            return caps != null && caps.hasCapability(
+                    android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && caps.hasCapability(
+                    android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
@@ -462,6 +508,35 @@ public class UpdateService {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    static String userFacingInstallError(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        if (raw.contains("ABORTED") || raw.contains("reject")
+                || raw.toLowerCase(java.util.Locale.ROOT).contains("cancel")) {
+            return "Install was cancelled. The downloaded update is ready when you want it.";
+        }
+        if (raw.contains("INCOMPATIBLE") || raw.contains("signature")
+                || raw.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE")) {
+            return "This update cannot be installed over the current app. "
+                    + "Download a fresh copy from the release page and reinstall once.";
+        }
+        if (raw.contains("BLOCKED")) {
+            return "Installs are blocked by device policy on this phone.";
+        }
+        if (raw.contains("STORAGE") || raw.contains("space")) {
+            return "Not enough free space to install the update.";
+        }
+        if (raw.contains("CONFLICT")) {
+            return "A different version of the app is already installed. "
+                    + "Uninstall it first, then install this update.";
+        }
+        if (raw.startsWith("INSTALL_FAILED")) {
+            return "The install did not complete. The downloaded update is ready to try again.";
+        }
+        return raw;
+    }
+
     static void recordInstallResult(Context context, String newState, String error) {
         try {
             File dir = new File(context.getFilesDir(), "data");
@@ -470,7 +545,7 @@ public class UpdateService {
                 JSONObject state = readStateFile(stateFile);
                 state.put("downloadState", newState);
                 if (error != null && !error.isEmpty()) {
-                    state.put("downloadError", error);
+                    state.put("downloadError", userFacingInstallError(error));
                 } else {
                     state.remove("downloadError");
                 }

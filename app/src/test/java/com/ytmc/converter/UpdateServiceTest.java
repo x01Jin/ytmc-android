@@ -67,4 +67,19 @@ public class UpdateServiceTest {
         assertEquals("", UpdateService.stripDigestPrefix(null));
         assertEquals("00ff", UpdateService.toHex(new byte[]{0, (byte) 0xff}));
     }
+
+    @Test
+    public void mapsRawInstallErrorsToPlainLanguage() {
+        assertEquals("", UpdateService.userFacingInstallError(null));
+        assertEquals("", UpdateService.userFacingInstallError(""));
+        assertTrue(UpdateService.userFacingInstallError(
+                "INSTALL_FAILED_ABORTED: User rejected permissions")
+                .startsWith("Install was cancelled"));
+        assertTrue(UpdateService.userFacingInstallError("INSTALL_FAILED_INCOMPATIBLE")
+                .contains("fresh copy"));
+        assertTrue(UpdateService.userFacingInstallError("INSTALL_FAILED_STORAGE")
+                .contains("free space"));
+        assertTrue(UpdateService.userFacingInstallError("something custom")
+                .equals("something custom"));
+    }
 }

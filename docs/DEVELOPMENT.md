@@ -2,19 +2,21 @@
 
 This repo is the standalone Android version of YouTube to Music Converter.
 No server is involved at any point. Read the full plan at
-`C:\Users\Alexander\Documents\random-artifacts\ytmc-android\YTMC-STANDALONE-ANDROID-PLAN.md`
+`<artifacts-dir>\YTMC-STANDALONE-ANDROID-PLAN.md`
 if you need the reasoning behind any step here.
 
 ## 1. Toolchain on this machine (already installed)
 
-All tools live outside git, under
-`C:\Users\Alexander\Documents\random-artifacts\ytmc-android\tools\`:
+All tools live in `.tools\` in the repo root (gitignored, never committed,
+so a fresh clone does not have them). `<artifacts-dir>` further below means
+your own local artifacts folder outside the repo; no machine-specific paths
+are committed in this repo:
 
 | Tool | Folder | Version |
 |---|---|---|
-| JDK (Temurin) | `tools\jdk-21\` | 21.0.13.1 LTS |
-| Android SDK | `tools\android-sdk\` | platform 35, build-tools 35.0.0, platform-tools 37.0.3 |
-| Gradle (for wrapper generation only) | `tools\gradle-8.9\` | 8.9 |
+| JDK (Temurin) | `.tools\jdk-21\` | 21.0.13.1 LTS |
+| Android SDK | `.tools\android-sdk\` | platform 35, build-tools 35.0.0, platform-tools 37.0.3 |
+| Gradle (for wrapper generation only) | `.tools\gradle-8.9\` | 8.9 |
 
 Projects use their own Gradle wrapper (`gradlew`), so the loose Gradle
 folder is only needed to bootstrap a new project.
@@ -24,16 +26,16 @@ folder is only needed to bootstrap a new project.
 Git Bash:
 
 ```bash
-export JAVA_HOME="C:/Users/Alexander/Documents/random-artifacts/ytmc-android/tools/jdk-21"
-export ANDROID_SDK_ROOT="C:/Users/Alexander/Documents/random-artifacts/ytmc-android/tools/android-sdk"
-export PATH="/c/Users/Alexander/Documents/random-artifacts/ytmc-android/tools/jdk-21/bin:$PATH"
+export JAVA_HOME="$PWD/.tools/jdk-21"
+export ANDROID_SDK_ROOT="$PWD/.tools/android-sdk"
+export PATH="$PWD/.tools/jdk-21/bin:$PATH"
 ```
 
 PowerShell:
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\Alexander\Documents\random-artifacts\ytmc-android\tools\jdk-21"
-$env:ANDROID_SDK_ROOT = "C:\Users\Alexander\Documents\random-artifacts\ytmc-android\tools\android-sdk"
+$env:JAVA_HOME = "$PWD\.tools\jdk-21"
+$env:ANDROID_SDK_ROOT = "$PWD\.tools\android-sdk"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
@@ -56,7 +58,7 @@ Expected: `BUILD SUCCESSFUL`, APK at
 Equivalent manual commands (Git Bash, repo root):
 
 ```bash
-export JAVA_HOME="C:/Users/Alexander/Documents/random-artifacts/ytmc-android/tools/jdk-21"
+export JAVA_HOME="$PWD/.tools/jdk-21"
 cd spikes/spike1-ytdlp
 ./gradlew.bat assembleDebug
 ```
@@ -87,7 +89,7 @@ differs from what is written here.
 4. On this PC (Git Bash): confirm the variables from section 1, then run:
 
    ```bash
-   "/c/Users/Alexander/Documents/random-artifacts/ytmc-android/tools/android-sdk/platform-tools/adb.exe" devices
+   "$PWD/.tools/android-sdk/platform-tools/adb.exe" devices
    ```
 
    Expected: your device listed with state `device`. State `unauthorized`
@@ -96,7 +98,7 @@ differs from what is written here.
 5. Install the spike APK:
 
    ```bash
-   "/c/Users/Alexander/Documents/random-artifacts/ytmc-android/tools/android-sdk/platform-tools/adb.exe" install -r spikes/spike1-ytdlp/app/build/outputs/apk/debug/app-debug.apk
+   "$PWD/.tools/android-sdk/platform-tools/adb.exe" install -r spikes/spike1-ytdlp/app/build/outputs/apk/debug/app-debug.apk
    ```
 
    Expected: `Success`.
@@ -118,7 +120,7 @@ this repo exists on GitHub and you push. Pushing stays your job.
 Option 1, one command with the GitHub CLI (already logged in):
 
 ```powershell
-cd C:\Users\Alexander\Documents\dev\ytmc-android
+cd ytmc-android
 gh repo create ytmc-android --private --source=. --remote=origin --push
 ```
 
@@ -176,7 +178,7 @@ module wires release signing, create a keystore once and store it under
 the artifacts folder (never in this repo), for example:
 
 ```powershell
-& "C:\Users\Alexander\Documents\random-artifacts\ytmc-android\tools\jdk-21\bin\keytool.exe" -genkeypair -v -keystore "C:\Users\Alexander\Documents\random-artifacts\ytmc-android\release\ytmc-release.jks" -alias ytmc -keyalg RSA -keysize 2048 -validity 10000
+& "$PWD\.tools\jdk-21\bin\keytool.exe" -genkeypair -v -keystore "<artifacts-dir>\release\ytmc-release.jks" -alias ytmc -keyalg RSA -keysize 2048 -validity 10000
 ```
 
 Then encode it and set four GitHub secrets (Settings, Secrets and variables,
@@ -207,6 +209,6 @@ and publishes a GitHub release with the APK attached.
 - No pushes by the agent, ever, under the standing workspace rule.
 - No secrets, keystores, APKs, SDKs, or JDKs in git (see `.gitignore`).
 - Non-code artifacts (plans, recon packs, spike evidence, screenshots)
-  live in `C:\Users\Alexander\Documents\random-artifacts\ytmc-android\`.
+  live in `<artifacts-dir>\`.
 - Long downloads or installs run in background jobs and report exit codes.
   Nothing blocks your prompt waiting on a build.

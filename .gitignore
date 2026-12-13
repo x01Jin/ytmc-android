@@ -11,6 +11,9 @@ build/
 # Local machine config
 local.properties
 
+# Local toolchain (JDK, Android SDK, Gradle): never commit
+/.tools/
+
 # Native build intermediates
 .cxx/
 .externalNativeBuild/

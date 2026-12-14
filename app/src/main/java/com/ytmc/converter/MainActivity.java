@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -42,6 +43,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private LocalServer server;
+    private ValueCallback<Uri[]> filePathCallback;
 
     private final String loopbackToken = UUID.randomUUID().toString();
     private volatile Boolean ytDlpReady = null;
@@ -67,6 +69,33 @@ public class MainActivity extends Activity {
         setContentView(webView);
         webView.addJavascriptInterface(new NativeBridge(), "ytmcNative");
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback,
+                    WebChromeClient.FileChooserParams fileChooserParams) {
+                // Without this override the default client rejects every
+                // <input type=file> (Add audio, cookie import, cover upload)
+                // silently. Route it to the system document picker.
+                if (MainActivity.this.filePathCallback != null) {
+                    MainActivity.this.filePathCallback.onReceiveValue(null);
+                }
+                MainActivity.this.filePathCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(pickerType(fileChooserParams.getAcceptTypes()));
+                if (fileChooserParams.getMode()
+                        == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
+                try {
+                    startActivityForResult(intent, REQUEST_PICK_FILES);
+                } catch (Exception e) {
+                    Log.w(TAG, "file chooser failed: " + e);
+                    MainActivity.this.filePathCallback = null;
+                    return false;
+                }
+                return true;
+            }
+
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 boolean clipboard = false;
@@ -124,6 +153,7 @@ public class MainActivity extends Activity {
     }
 
     private static final int REQUEST_PICK_DIRECTORY = 4201;
+    private static final int REQUEST_PICK_FILES = 4203;
     private static final String PREFS_NAME = "native_bridge";
     private static final String PREF_PICKED_TREE_URI = "picked_tree_uri";
 
@@ -214,9 +244,65 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static String pickerType(String[] acceptTypes) {
+        // File input accept lists mix MIME types and dot extensions
+        // (for example ".mp3,.m4a,audio/*"). Intent.setType needs a
+        // MIME type, so collapse audio lists to audio/* and pass the
+        // first concrete non-audio MIME through; anything else stays
+        // unfiltered rather than filtering on an extension string.
+        if (acceptTypes == null || acceptTypes.length == 0) {
+            return "*/*";
+        }
+        boolean audio = false;
+        String firstMime = null;
+        for (String acceptType : acceptTypes) {
+            if (acceptType == null) {
+                continue;
+            }
+            String value = acceptType.trim().toLowerCase(Locale.US);
+            if (value.startsWith("audio/")) {
+                audio = true;
+            } else if (value.contains("/")) {
+                if (firstMime == null && !"*/*".equals(value)) {
+                    firstMime = value;
+                }
+            } else {
+                switch (value) {
+                    case ".mp3":
+                    case ".m4a":
+                    case ".flac":
+                    case ".wav":
+                    case ".opus":
+                    case ".ogg":
+                    case ".aac":
+                    case ".wma":
+                        audio = true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        if (audio) {
+            return "audio/*";
+        }
+        return firstMime != null ? firstMime : "*/*";
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_PICK_FILES) {
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && filePathCallback != null) {
+                results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            }
+            if (filePathCallback != null) {
+                filePathCallback.onReceiveValue(results);
+                filePathCallback = null;
+            }
+            return;
+        }
         if (requestCode != REQUEST_PICK_DIRECTORY || resultCode != RESULT_OK || data == null) {
             return;
         }

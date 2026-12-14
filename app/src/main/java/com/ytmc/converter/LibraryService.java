@@ -157,7 +157,7 @@ public class LibraryService {
             record.put("title", title.isEmpty() ? stripExt(entry.name) : title);
             String artist = probe.tags.optString("artist", "");
             record.put("author", artist.isEmpty() ? "Local file" : artist);
-            record.put("thumbnail", probe.hasCover ? artworkUrl(jobId) : "");
+            record.put("thumbnail", probe.hasCover ? artworkUrl(jobId, scanArtworkVersion(entry, probe)) : "");
             record.put("format", extOf(entry.name));
             record.put("fileName", entry.name);
             record.put("filePath", entry.storedPath);
@@ -236,7 +236,7 @@ public class LibraryService {
         for (JSONObject record : records) {
             boolean hasCover = record.has("hasCover") && record.optBoolean("hasCover", false);
             String desired = hasCover
-                    ? artworkUrl(record.optString("jobId", ""))
+                    ? artworkUrl(record.optString("jobId", ""), artworkVersion(record))
                     : remoteThumbnail(record);
             if (!desired.equals(record.optString("thumbnail", ""))) {
                 record.put("thumbnail", desired);
@@ -355,7 +355,7 @@ public class LibraryService {
             record.put("title", title.isEmpty() ? stripExt(finalName) : title);
             String artist = probe.tags.optString("artist", "");
             record.put("author", artist.isEmpty() ? "Local file" : artist);
-            record.put("thumbnail", probe.hasCover ? artworkUrl(jobId) : "");
+            record.put("thumbnail", probe.hasCover ? artworkUrl(jobId, temp.length() + "-" + Integer.toHexString(finalName.hashCode())) : "");
             record.put("format", ext);
             record.put("fileName", finalName);
             record.put("filePath", storedPath);
@@ -708,7 +708,7 @@ public class LibraryService {
             }
 
             boolean hasCoverFinal = taggedWithCover;
-            updateRecordAfterFileChange(target, newStored, finalName, format,
+            JSONObject updatedRecord = updateRecordAfterFileChange(target, newStored, finalName, format,
                     size, effTitle, effArtist, storedTags, hasCoverFinal);
 
             JSONObject jobObject = new JSONObject();
@@ -719,7 +719,7 @@ public class LibraryService {
                 jobObject.put("title", effTitle);
                 jobObject.put("author", effArtist);
                 jobObject.put("thumbnail", hasCoverFinal
-                        ? artworkUrl(id) : snapshot.optString("thumbnail", ""));
+                        ? artworkUrl(id, artworkVersion(updatedRecord)) : snapshot.optString("thumbnail", ""));
                 jobObject.put("format", format);
                 jobObject.put("bitrate", snapshot.optString("bitrate", "native"));
                 jobObject.put("status", snapshot.optString("status", "completed"));
@@ -738,7 +738,7 @@ public class LibraryService {
                 jobObject.put("videoId", target.videoId);
                 jobObject.put("title", effTitle);
                 jobObject.put("author", effArtist);
-                jobObject.put("thumbnail", hasCoverFinal ? artworkUrl(id) : "");
+                jobObject.put("thumbnail", hasCoverFinal ? artworkUrl(id, artworkVersion(updatedRecord)) : "");
                 jobObject.put("format", format);
                 jobObject.put("outputFilePath", newStored);
                 jobObject.put("outputFileName", finalName);
@@ -875,7 +875,7 @@ public class LibraryService {
         return filePath.equals(dirPath) || filePath.startsWith(dirPath + File.separator);
     }
 
-    private void updateRecordAfterFileChange(Target target, String newStored, String fileName,
+    private JSONObject updateRecordAfterFileChange(Target target, String newStored, String fileName,
                                              String format, long size, String title,
                                              String author, JSONObject tags, boolean hasCover)
             throws Exception {
@@ -896,7 +896,11 @@ public class LibraryService {
         String sourceThumbnail = firstNonEmpty(
                 target.record == null ? "" : target.record.optString("sourceThumbnail", ""),
                 target.job == null ? "" : target.job.optString("thumbnail", ""));
-        record.put("thumbnail", hasCover ? artworkUrl(jobId)
+        long mediaVersion = record.optLong("mediaVersion", 0) + 1;
+        record.put("mediaVersion", mediaVersion);
+        String version = mediaVersion + "-" + size + "-"
+                + Integer.toHexString((fileName == null ? "" : fileName).hashCode());
+        record.put("thumbnail", hasCover ? artworkUrl(jobId, version)
                 : isFetchable(sourceThumbnail) ? sourceThumbnail : "");
         if (isFetchable(sourceThumbnail) && !record.has("sourceThumbnail")) {
             record.put("sourceThumbnail", sourceThumbnail);
@@ -914,6 +918,7 @@ public class LibraryService {
         if (!jobId.isEmpty()) {
             libraryStore.upsert(record);
         }
+        return record;
     }
 
     private List<ScanEntry> scanAudioFiles(String downloadsDir) {
@@ -961,8 +966,20 @@ public class LibraryService {
         return out;
     }
 
-    private String artworkUrl(String jobId) throws Exception {
-        return "/api/library/" + URLEncoder.encode(jobId, "UTF-8") + "/artwork";
+    private String artworkUrl(String jobId, String version) throws Exception {
+        return "/api/library/" + URLEncoder.encode(jobId, "UTF-8") + "/artwork?v="
+                + URLEncoder.encode(version, "UTF-8");
+    }
+
+    private static String artworkVersion(JSONObject record) {
+        return record.optLong("mediaVersion", 0) + "-" + record.optLong("fileSizeBytes", 0)
+                + "-" + Integer.toHexString(record.optString("fileName", "").hashCode());
+    }
+
+    private static String scanArtworkVersion(ScanEntry entry, AudioProbe.ProbeResult probe) {
+        long size = entry.size > 0 ? entry.size : probe.sizeBytes;
+        long mtime = entry.mtime > 0 ? entry.mtime : 0;
+        return size + "-" + mtime + "-" + Integer.toHexString(entry.name.hashCode());
     }
 
     private String remoteThumbnail(JSONObject record) {

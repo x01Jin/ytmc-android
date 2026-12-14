@@ -54,7 +54,7 @@ export function AdvancedPane() {
           : 'Changes applied. Tags and cover art are preserved across the rewrite.'
       );
       setConfirmArmed(false);
-      onEdited();
+      await onEdited();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update the audio file.');
     } finally {

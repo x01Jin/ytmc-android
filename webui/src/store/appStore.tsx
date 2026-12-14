@@ -191,7 +191,8 @@ interface LibraryContextValue {
     error: string | null;
   };
   actions: {
-    refresh: () => Promise<void>;
+    refresh: () => Promise<boolean>;
+    applyJobUpdate: (job: ConversionJob) => void;
     importFile: (file: File) => Promise<void>;
     deleteFile: (jobId: string) => Promise<void>;
     revealFile: (jobId: string) => Promise<void>;
@@ -206,20 +207,49 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const refreshSeq = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<boolean> => {
     const seq = (refreshSeq.current += 1);
     setIsLoading(true);
     setError(null);
     try {
       const data = await ApiClient.getLibrary();
-      if (seq !== refreshSeq.current) return;
+      if (seq !== refreshSeq.current) return false;
       setLibrary(data);
+      return true;
     } catch (err) {
-      if (seq !== refreshSeq.current) return;
+      if (seq !== refreshSeq.current) return false;
       setError(err instanceof Error ? err.message : 'Could not load your library.');
+      return false;
     } finally {
       if (seq === refreshSeq.current) setIsLoading(false);
     }
+  }, []);
+
+  const applyJobUpdate = useCallback((job: ConversionJob) => {
+    setLibrary(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        records: prev.records.map(r =>
+          r.jobId === job.id
+            ? {
+                ...r,
+                title: job.title || r.title,
+                author: job.author || r.author,
+                fileName: job.outputFileName || r.fileName,
+                filePath: job.outputFilePath || r.filePath,
+                fileSizeBytes: job.fileSizeBytes ?? r.fileSizeBytes,
+                tags: job.tags ?? r.tags,
+                thumbnail: job.thumbnail || r.thumbnail,
+                hasCover:
+                  job.thumbnail && job.thumbnail.startsWith('/api/library/')
+                    ? true
+                    : r.hasCover,
+              }
+            : r
+        ),
+      };
+    });
   }, []);
 
   useEffect(() => {
@@ -256,9 +286,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LibraryContextValue>(
     () => ({
       state: { library, isLoading, error },
-      actions: { refresh, importFile, deleteFile, revealFile },
+      actions: { refresh, applyJobUpdate, importFile, deleteFile, revealFile },
     }),
-    [library, isLoading, error, refresh, importFile, deleteFile, revealFile]
+    [library, isLoading, error, refresh, applyJobUpdate, importFile, deleteFile, revealFile]
   );
 
   return <LibraryContext value={value}>{children}</LibraryContext>;

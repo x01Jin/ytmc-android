@@ -147,5 +147,6 @@ jobs:
             YTMC Android ${{ github.ref_name }}
 
             Install the APK below on your phone (sideloading must be allowed for your browser or file manager). The app can also check for this update by itself from Settings.
+            If Play Protect warns that the app is not verified, confirm the SHA-256 in checksums.txt matches your download, then choose Install anyway in the scan prompt.
 
             Signing: ${{ env.SIGNING_MODE }}

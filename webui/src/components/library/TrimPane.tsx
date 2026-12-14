@@ -137,7 +137,7 @@ export function TrimPane() {
         setDuration(seconds);
         setIsProbing(false);
       });
-      onEdited();
+      await onEdited();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not trim the audio file.');
     } finally {

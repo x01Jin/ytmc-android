@@ -36,6 +36,7 @@ function recordToJob(record: LibraryRecord, mediaVersion = 0): ConversionJob {
     streamUrl: `${base}${base.includes('?') ? '&' : '?'}v=${mediaVersion}`,
     createdAt: record.completedAt,
     completedAt: record.completedAt,
+    tags: record.tags,
   };
 }
 
@@ -112,9 +113,13 @@ export function LibraryRoute() {
     }
   };
 
-  const handleEdited = (jobId: string) => {
+  const handleEdited = async (jobId: string, job?: ConversionJob) => {
     setMediaVersions(prev => ({ ...prev, [jobId]: (prev[jobId] ?? 0) + 1 }));
-    void actions.refresh();
+    if (job) actions.applyJobUpdate(job);
+    const refreshed = await actions.refresh().catch(() => false);
+    if (!refreshed) {
+      toast.error('Saved, but the library list could not refresh. Reopen the library to retry.');
+    }
   };
 
   if (isLoading && !library) {
@@ -409,7 +414,7 @@ export function LibraryRoute() {
             <LibraryEditPanel
               key={editingRecord.jobId}
               record={editingRecord}
-              onEdited={() => handleEdited(editingRecord.jobId)}
+              onEdited={job => handleEdited(editingRecord.jobId, job)}
               onClose={() => setEditingId(null)}
             />
           </Suspense>

@@ -39,10 +39,11 @@ The desktop original lives in a separate repository and served as the behavior r
 
 1. Download the APK from the [latest release](https://github.com/x01Jin/ytmc-android/releases/latest).
 2. Allow installs from your browser or file manager when Android asks.
-3. Open the app, go to Settings, and choose the folder finished tracks should save to.
-4. Paste a YouTube link on the Convert tab and tap Inspect.
+3. If Play Protect warns that the app is not verified, confirm the download matches `checksums.txt` in the release first, then choose the install anyway option in the scan prompt. The warning appears because the APK is sideloaded from GitHub under a new signing identity, not because the release signer changed.
+4. Open the app, go to Settings, and choose the folder finished tracks should save to.
+5. Paste a YouTube link on the Convert tab and tap Inspect.
 
-Signing note, stated plainly: releases so far are signed with a key generated inside CI. Android only updates an installed app in place when the signing key does not change, so the first release signed with the permanent keystore will need one uninstall and reinstall. Music files in the picked folder are not touched by uninstalling; app settings are. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) section 5 has the keystore steps.
+Signing note, stated plainly: releases are signed in CI with the project's permanent keystore secret (signer `CN=YTMC, O=x01Jin, C=PH`), so they update in place over earlier signed releases. A local `assembleRelease` without that secret falls back to the debug signing key; never share those builds, because they cannot update a release install and draw stronger warnings. Music files in the picked folder are not touched by uninstalling; app settings are.
 
 ## Build from source
 

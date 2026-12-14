@@ -2,7 +2,7 @@ import { ArrowLeft, Scissors, Settings2, Tag } from 'lucide-react';
 import { TrackArtwork } from '../TrackArtwork';
 import { formatFileSize } from '../../utils/format';
 import React, { createContext, use, useCallback, useId, useRef, useState } from 'react';
-import type { LibraryRecord } from '../../types';
+import type { ConversionJob, LibraryRecord } from '../../types';
 import { AdvancedPane } from './AdvancedPane';
 import { TagPane } from './TagPane';
 import { TrimPane } from './TrimPane';
@@ -19,7 +19,7 @@ interface EditPanelContextValue {
   record: LibraryRecord;
   tab: EditTabId;
   baseId: string;
-  onEdited: () => void;
+  onEdited: (job?: ConversionJob) => Promise<void>;
 }
 
 const EditPanelContext = createContext<EditPanelContextValue | null>(null);
@@ -33,7 +33,7 @@ export function useEditPanel(): EditPanelContextValue {
 interface LibraryEditPanelProps {
   record: LibraryRecord;
   initialTab?: EditTabId;
-  onEdited: () => void;
+  onEdited: (job?: ConversionJob) => Promise<void>;
   onClose?: () => void;
 }
 

@@ -43,7 +43,9 @@ The desktop original lives in a separate repository and served as the behavior r
 4. Open the app, go to Settings, and choose the folder finished tracks should save to.
 5. Paste a YouTube link on the Convert tab and tap Inspect.
 
-Signing note, stated plainly: releases are signed in CI with the project's permanent keystore secret (signer `CN=YTMC, O=x01Jin, C=PH`), so they update in place over earlier signed releases. A local `assembleRelease` without that secret falls back to the debug signing key; never share those builds, because they cannot update a release install and draw stronger warnings. Music files in the picked folder are not touched by uninstalling; app settings are.
+Which file to download: `universal` works on every phone. An `arm64-v8a` build is smaller and fits most modern phones. `x86_64` builds are for emulators and a few tablets. Installing a build for the wrong CPU family fails with an app-not-installed error; when in doubt take universal.
+
+Signing note, stated plainly: releases are signed in CI with the project's permanent keystore secret (signer `CN=YTMC, O=x01Jin, C=PH`), so they update in place over earlier signed releases. A local `assembleRelease` without that secret falls back to the debug signing key; never share those builds, because they cannot update a release install and draw stronger warnings. Music files in the picked folder are not touched by uninstalling; app settings are. Releases before 0.1.1 are deprecated: 0.1.0 was signed with a one-off debug key, so uninstall it before installing any newer release.
 
 ## Build from source
 
@@ -96,10 +98,6 @@ Dependabot opens one pull request per outdated dependency on a weekly schedule f
 | `scripts/` | `build-webui.sh`, `local-ci.sh` |
 | `docs/` | Development documentation and the screenshots used above |
 | `.github/` | CI, release, CodeQL, Dependabot and templates |
-
-## Current state
-
-Version 0.1.0 is a tester build. Conversion, library editing and update detection were exercised on one physical phone (TECNO LI9, Android 15) during development. Automated coverage today is 17 unit tests over URL parsing, version comparison and folder validation, plus lint. There are no instrumented UI tests yet. Two Dependabot majors are open and red by design, Android Gradle Plugin 9.5.3 and lucide-react 1.88, pending migration work. The permanent signing keystore is not set up yet; see the signing note under Install.
 
 ## License
 

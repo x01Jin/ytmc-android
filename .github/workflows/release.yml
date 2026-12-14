@@ -3,12 +3,11 @@ name: Release
 # Trigger: push a version tag such as v0.1.0
 #   git tag v0.1.0 && git push origin v0.1.0   (owner runs the push)
 #
-# Signing: if the ANDROID_KEYSTORE_BASE64 secret exists it is decoded
-# and used with ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS /
-# ANDROID_KEY_PASSWORD. Without secrets, a throwaway debug keystore is
-# generated in the runner so the release APK is still installable.
-# Add the real keystore secrets before distributing beyond testers:
-# switching signing keys later prevents seamless in-place updates.
+# Signing: the ANDROID_KEYSTORE_BASE64 secret is decoded and used
+# with ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS /
+# ANDROID_KEY_PASSWORD. The workflow fails without the secret: a
+# throwaway debug key was generated for v0.1.0 only, and no current
+# release can update over that build in place.
 # See docs/DEVELOPMENT.md section "Release signing".
 #
 # Version: versionName comes from the tag (v0.2.1 -> 0.2.1) and
@@ -80,17 +79,8 @@ jobs:
             } >> "$GITHUB_ENV"
             echo "SIGNING_MODE=keystore secret" >> "$GITHUB_ENV"
           else
-            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" \
-              -alias androiddebug -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass android -keypass android \
-              -dname "CN=Android Debug,O=YTMC,C=US"
-            {
-              echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks"
-              echo "RELEASE_STORE_PASSWORD=android"
-              echo "RELEASE_KEY_ALIAS=androiddebug"
-              echo "RELEASE_KEY_PASSWORD=android"
-            } >> "$GITHUB_ENV"
-            echo "SIGNING_MODE=generated debug key (no keystore secret set)" >> "$GITHUB_ENV"
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set. Refusing to build a release signed with a throwaway debug key; see docs/DEVELOPMENT.md section 5."
+            exit 1
           fi
 
       - name: Compute version from tag

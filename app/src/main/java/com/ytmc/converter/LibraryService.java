@@ -90,6 +90,11 @@ public class LibraryService {
     private final LibraryStore libraryStore;
     private final JobManager jobManager;
 
+    private final java.util.concurrent.atomic.AtomicBoolean probing =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final java.util.concurrent.ExecutorService probeExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
     public LibraryService(Context appContext, SettingsService settingsService,
                           LibraryStore libraryStore, JobManager jobManager) {
         this.appContext = appContext;
@@ -128,109 +133,116 @@ public class LibraryService {
                 toIndex.add(entry);
             }
         }
-        // Probe new files with bounded concurrency like the desktop
-        // scan (mapLimit 4); sequential SAF copies made first-open slow
-        // when the picked folder holds many files.
-        java.util.concurrent.ExecutorService probePool =
-                java.util.concurrent.Executors.newFixedThreadPool(4);
-        List<java.util.concurrent.Future<AudioProbe.ProbeResult>> probeFutures =
-                new ArrayList<>();
-        for (ScanEntry entry : toIndex) {
-            probeFutures.add(probePool.submit(
-                    () -> AudioProbe.probe(appContext, entry.storedPath, entry.name)));
-        }
-        try {
-            for (int scanIndex = 0; scanIndex < toIndex.size(); scanIndex++) {
-            ScanEntry entry = toIndex.get(scanIndex);
-            String jobId = "file:" + entry.name;
-            AudioProbe.ProbeResult probe;
-            try {
-                probe = probeFutures.get(scanIndex).get();
-            } catch (Exception probeError) {
-                probe = new AudioProbe.ProbeResult();
-            }
-            JSONObject record = new JSONObject();
-            record.put("jobId", jobId);
-            record.put("source", "import");
-            record.put("videoId", "");
-            String title = probe.tags.optString("title", "");
-            record.put("title", title.isEmpty() ? stripExt(entry.name) : title);
-            String artist = probe.tags.optString("artist", "");
-            record.put("author", artist.isEmpty() ? "Local file" : artist);
-            record.put("thumbnail", probe.hasCover ? artworkUrl(jobId, scanArtworkVersion(entry, probe)) : "");
-            record.put("format", extOf(entry.name));
-            record.put("fileName", entry.name);
-            record.put("filePath", entry.storedPath);
-            record.put("fileSizeBytes", entry.size > 0 ? entry.size : probe.sizeBytes);
-            record.put("completedAt", entry.mtime > 0 ? entry.mtime : System.currentTimeMillis());
-            record.put("hasCover", probe.hasCover);
-            record.put("tags", probe.tags);
-            libraryStore.upsert(record);
-            records.add(record);
-            knownNames.add(entry.name);
-            knownPaths.add(entry.storedPath);
-            }
-        } finally {
-            probePool.shutdown();
-        }
-
-        // Backfill tags for records indexed before ffprobe parsing was
-        // fixed (their first scan produced empty tags).
+        // Backfill candidates are snapshotted with the unknown files
+        // so both kinds of probing share one background pass.
         List<JSONObject> needsTags = new ArrayList<>();
         for (JSONObject record : records) {
             if (!record.has("tags") || record.optJSONObject("tags") == null) {
                 needsTags.add(record);
             }
         }
-        if (!needsTags.isEmpty()) {
-            java.util.concurrent.ExecutorService tagPool =
-                    java.util.concurrent.Executors.newFixedThreadPool(4);
-            try {
-                List<java.util.concurrent.Future<AudioProbe.ProbeResult>> tagFutures =
-                        new ArrayList<>();
-                for (JSONObject record : needsTags) {
-                    String path = record.optString("filePath", "");
-                    String name = record.optString("fileName", "");
-                    tagFutures.add(tagPool.submit(
-                            () -> AudioProbe.probe(appContext, path, name)));
-                }
-                for (int i = 0; i < needsTags.size(); i++) {
-                    JSONObject record = needsTags.get(i);
-                    AudioProbe.ProbeResult probed;
-                    try {
-                        probed = tagFutures.get(i).get();
-                    } catch (Exception probeError) {
-                        continue;
+
+        // Probe new files in the background with bounded concurrency
+        // like the desktop scan (mapLimit 4). Answering only after
+        // every probe made first-open after a data wipe (empty
+        // store) wait on dozens of ffprobe runs, so the GUI sat on
+        // Loading or an empty shelf while the scan was healthy.
+        // The response carries probing=true and the UI re-polls
+        // until the background pass lands; probed records upsert as
+        // they complete, so killing the app mid-probe keeps progress.
+        if ((!toIndex.isEmpty() || !needsTags.isEmpty())
+                && probing.compareAndSet(false, true)) {
+            List<ScanEntry> pendingIndex = new ArrayList<>(toIndex);
+            List<JSONObject> pendingTags = new ArrayList<>(needsTags);
+            probeExecutor.submit(() -> {
+                java.util.concurrent.ExecutorService probePool =
+                        java.util.concurrent.Executors.newFixedThreadPool(4);
+                try {
+                    List<java.util.concurrent.Future<AudioProbe.ProbeResult>> probeFutures =
+                            new ArrayList<>();
+                    for (ScanEntry entry : pendingIndex) {
+                        probeFutures.add(probePool.submit(
+                                () -> AudioProbe.probe(appContext, entry.storedPath, entry.name)));
                     }
-                    // Persist even an empty probe result so untagged
-                    // files are not re-probed on every library load.
-                    record.put("hasCover", probed.hasCover);
-                    if (probed.tags.length() > 0) {
-                        record.put("tags", probed.tags);
-                        if ("import".equals(record.optString("source", ""))
-                                && record.optString("title", "")
-                                        .equals(stripExt(record.optString("fileName", "")))) {
-                            String probedTitle = probed.tags.optString("title", "");
-                            if (!probedTitle.isEmpty()) {
-                                record.put("title", probedTitle);
+                    for (int scanIndex = 0; scanIndex < pendingIndex.size(); scanIndex++) {
+                        ScanEntry entry = pendingIndex.get(scanIndex);
+                        String jobId = "file:" + entry.name;
+                        AudioProbe.ProbeResult probe;
+                        try {
+                            probe = probeFutures.get(scanIndex).get();
+                        } catch (Exception probeError) {
+                            probe = new AudioProbe.ProbeResult();
+                        }
+                        JSONObject record = new JSONObject();
+                        record.put("jobId", jobId);
+                        record.put("source", "import");
+                        record.put("videoId", "");
+                        String title = probe.tags.optString("title", "");
+                        record.put("title", title.isEmpty() ? stripExt(entry.name) : title);
+                        String artist = probe.tags.optString("artist", "");
+                        record.put("author", artist.isEmpty() ? "Local file" : artist);
+                        record.put("thumbnail", probe.hasCover ? artworkUrl(jobId, scanArtworkVersion(entry, probe)) : "");
+                        record.put("format", extOf(entry.name));
+                        record.put("fileName", entry.name);
+                        record.put("filePath", entry.storedPath);
+                        record.put("fileSizeBytes", entry.size > 0 ? entry.size : probe.sizeBytes);
+                        record.put("completedAt", entry.mtime > 0 ? entry.mtime : System.currentTimeMillis());
+                        record.put("hasCover", probe.hasCover);
+                        record.put("tags", probe.tags);
+                        libraryStore.upsert(record);
+                    }
+                    // Backfill tags for records indexed before ffprobe
+                    // parsing was fixed (their first scan produced
+                    // empty tags).
+                    List<java.util.concurrent.Future<AudioProbe.ProbeResult>> tagFutures =
+                            new ArrayList<>();
+                    for (JSONObject record : pendingTags) {
+                        String path = record.optString("filePath", "");
+                        String name = record.optString("fileName", "");
+                        tagFutures.add(probePool.submit(
+                                () -> AudioProbe.probe(appContext, path, name)));
+                    }
+                    for (int i = 0; i < pendingTags.size(); i++) {
+                        JSONObject record = pendingTags.get(i);
+                        AudioProbe.ProbeResult probed;
+                        try {
+                            probed = tagFutures.get(i).get();
+                        } catch (Exception probeError) {
+                            continue;
+                        }
+                        // Persist even an empty probe result so untagged
+                        // files are not re-probed on every library load.
+                        record.put("hasCover", probed.hasCover);
+                        if (probed.tags.length() > 0) {
+                            record.put("tags", probed.tags);
+                            if ("import".equals(record.optString("source", ""))
+                                    && record.optString("title", "")
+                                            .equals(stripExt(record.optString("fileName", "")))) {
+                                String probedTitle = probed.tags.optString("title", "");
+                                if (!probedTitle.isEmpty()) {
+                                    record.put("title", probedTitle);
+                                }
+                            }
+                            if ("import".equals(record.optString("source", ""))
+                                    && record.optString("author", "").equals("Local file")) {
+                                String probedArtist = probed.tags.optString("artist", "");
+                                if (!probedArtist.isEmpty()) {
+                                    record.put("author", probedArtist);
+                                }
                             }
                         }
-                        if ("import".equals(record.optString("source", ""))
-                                && record.optString("author", "").equals("Local file")) {
-                            String probedArtist = probed.tags.optString("artist", "");
-                            if (!probedArtist.isEmpty()) {
-                                record.put("author", probedArtist);
-                            }
+                        if (probed.hasCover && !record.optBoolean("hasCover", false)) {
+                            record.put("hasCover", true);
                         }
+                        libraryStore.upsert(record);
                     }
-                    if (probed.hasCover && !record.optBoolean("hasCover", false)) {
-                        record.put("hasCover", true);
-                    }
-                    libraryStore.upsert(record);
+                } catch (Exception probeError) {
+                    Log.w("LibraryService", "background library probe failed: " + probeError);
+                } finally {
+                    probePool.shutdown();
+                    probing.set(false);
                 }
-            } finally {
-                tagPool.shutdown();
-            }
+            });
         }
 
         for (JSONObject record : records) {
@@ -255,6 +267,7 @@ public class LibraryService {
         data.put("downloadsDir", downloadsDir);
         data.put("records", outRecords);
         data.put("totalSizeBytes", total);
+        data.put("probing", probing.get());
         return data;
     }
 

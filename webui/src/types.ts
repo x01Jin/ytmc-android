@@ -152,6 +152,7 @@ export interface LibraryData {
   downloadsDir: string;
   records: LibraryRecord[];
   totalSizeBytes: number;
+  probing?: boolean;
 }
 
 export interface HistoryEntry {

@@ -1,5 +1,5 @@
 import { FolderSearch, Import, Pencil, Play, Square, Trash2 } from 'lucide-react';
-import { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { CoverArtPreview } from '../components/CoverArtPreview';
 import { TrackArtwork } from '../components/TrackArtwork';
@@ -55,6 +55,11 @@ export function LibraryRoute() {
   const [isImporting, setIsImporting] = useState(false);
   const [mediaVersions, setMediaVersions] = useState<Record<string, number>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void actions.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const records = useMemo(() => {
     const list = library?.records ?? [];

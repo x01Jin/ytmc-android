@@ -2,7 +2,7 @@ import { Check, FolderOpen } from 'lucide-react';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AppUpdatePanel } from '../components/AppUpdatePanel';
 import { NativeBridge } from '../services/nativeBridge';
-import { useSession, useSettings } from '../store/appStore';
+import { useLibrary, useSession, useSettings } from '../store/appStore';
 import { formatFileSize } from '../utils/format';
 import { friendlyFolderDetail, friendlyFolderName } from '../utils/folder';
 
@@ -14,6 +14,7 @@ export function SettingsRoute() {
   const { state, actions } = useSettings();
   const { settings, isLoading, error } = state;
   const { state: session, actions: sessionActions } = useSession();
+  const { actions: libraryActions } = useLibrary();
 
   const [folder, setFolder] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -65,6 +66,7 @@ export function SettingsRoute() {
     setSavedTick(false);
     try {
       await actions.save({ downloadsDir: trimmedFolder });
+      await libraryActions.refresh();
       setPendingFolder(null);
       setSavedTick(true);
     } catch (err) {
@@ -80,6 +82,7 @@ export function SettingsRoute() {
     setSaveError(null);
     try {
       await actions.reset();
+      await libraryActions.refresh();
       setPendingFolder(null);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not reset settings.');

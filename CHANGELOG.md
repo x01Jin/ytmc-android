@@ -5,6 +5,16 @@ the tag on GitHub is the source of truth.
 
 ## [Unreleased]
 
+## [0.1.8]
+
+- Library first-load fix: new files are probed in the background
+  and upserted as they complete while the library answers
+  immediately with a probing flag the UI polls, instead of every
+  file being probed before the first response. Saving or resetting
+  the library folder and opening the Library tab now refresh the
+  list, so songs already in the picked folder appear without an
+  app restart.
+
 ## [0.1.7]
 
 - Tagging fixes: the library now updates in the same session after a

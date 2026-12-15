@@ -206,6 +206,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const refreshSeq = useRef(0);
+  const probePollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const probePollAttempts = useRef(0);
 
   const refresh = useCallback(async (): Promise<boolean> => {
     const seq = (refreshSeq.current += 1);
@@ -215,6 +217,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       const data = await ApiClient.getLibrary();
       if (seq !== refreshSeq.current) return false;
       setLibrary(data);
+      if (data.probing && probePollAttempts.current < 30) {
+        probePollAttempts.current += 1;
+        if (probePollTimer.current) clearTimeout(probePollTimer.current);
+        probePollTimer.current = setTimeout(() => { void refresh(); }, 2000);
+      } else {
+        probePollAttempts.current = 0;
+      }
       return true;
     } catch (err) {
       if (seq !== refreshSeq.current) return false;
@@ -253,19 +262,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const seq = (refreshSeq.current += 1);
-    ApiClient.getLibrary()
-      .then(data => {
-        if (seq !== refreshSeq.current) return;
-        setLibrary(data);
-        setIsLoading(false);
-      })
-      .catch(err => {
-        if (seq !== refreshSeq.current) return;
-        setError(err instanceof Error ? err.message : 'Could not load your library.');
-        setIsLoading(false);
-      });
-  }, []);
+    void refresh();
+    return () => {
+      if (probePollTimer.current) clearTimeout(probePollTimer.current);
+    };
+  }, [refresh]);
 
   const deleteFile = useCallback(
     async (jobId: string) => {
